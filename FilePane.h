@@ -11,6 +11,7 @@
 #include <ColumnTypes.h>
 #include "IconGridView.h"
 #include "PaneTabBar.h"
+#include "BreadcrumbBar.h"
 #include "IconButton.h"
 #include <vector>
 
@@ -22,7 +23,8 @@ class BBox;
 enum SortMode {
     SORT_BY_NAME = 0,
     SORT_BY_SIZE,
-    SORT_BY_TYPE
+    SORT_BY_TYPE,
+    SORT_BY_DATE
 };
 
 enum {
@@ -50,7 +52,7 @@ enum {
 
 class FileRow : public BRow {
 public:
-    FileRow(const entry_ref& ref, BBitmap* icon, const char* name, off_t size, const char* typeDesc, bool isDir);
+    FileRow(const entry_ref& ref, BBitmap* icon, const char* name, off_t size, const char* typeDesc, time_t mtime, bool isDir);
     entry_ref Ref() const { return fRef; }
     bool IsDir() const { return fIsDir; }
 private:
@@ -69,6 +71,7 @@ struct LoadedEntry {
     BString name;
     off_t size;
     BString typeDesc;
+    time_t mtime;
     bool isDir;
     BBitmap* icon16;
     BBitmap* icon48;
@@ -99,11 +102,17 @@ public:
     bool            IsIconView() const { return fViewCards->VisibleIndex() == 1; }
 
     void            SetViewOptions(bool showHidden, SortMode sortMode, bool desc, bool foldersFirst);
+    void            SetShowThumbnails(bool showThumbs);
 
     entry_ref       CurrentDir() const { return fCurrentDir; }
     BString         StatusText() const;
     void            SelectAll();
+    void            SelectByNames(const std::vector<BString>& names);
+    void            InvertSelection();
+    void            SelectByPattern(const char* pattern);
     void            ToggleFilter();
+    void            EditPath();
+    void            ShowBreadcrumbs();
     void            StartFilterWithChar(const char* bytes, int32 numBytes);
     std::vector<entry_ref> SelectedRefs() const;
     bool            ContainsView(BView* view) const;
@@ -122,6 +131,8 @@ private:
     IconButton*     fForwardButton;
     IconButton*     fUpButton;
     IconButton*     fRefreshButton;
+    BCardLayout*    fPathCards;
+    BreadcrumbBar*  fBreadcrumbBar;
     BTextControl*   fPathControl;
     IconButton*     fListBtn;
     IconButton*     fIconBtn;
@@ -139,6 +150,7 @@ private:
     bool            fActive;
 
     bool            fShowHidden;
+    bool            fShowThumbnails;
     SortMode        fSortMode;
     bool            fSortDescending;
     bool            fFoldersFirst;

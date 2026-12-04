@@ -10,6 +10,8 @@
 #include "CreateArchiveWindow.h"
 #include "ExtractArchiveWindow.h"
 #include "PropertiesWindow.h"
+#include "CustomActionsWindow.h"
+#include "SplitFileWindow.h"
 #include "IconMenuItem.h"
 #include "FileOps.h"
 #include <Alert.h>
@@ -34,12 +36,17 @@
 #include <Application.h>
 #include <Volume.h>
 #include <VolumeRoster.h>
+#include <Clipboard.h>
+#include <unistd.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <map>
 
 
 
 MainWindow::MainWindow()
     : BWindow(BRect(60, 50, 1280, 780), "BeManFM", B_TITLED_WINDOW, B_ASYNCHRONOUS_CONTROLS),
-      fShowHidden(false), fSortMode(SORT_BY_NAME), fSortDescending(false),
+      fShowHidden(false), fShowThumbnails(true), fSortMode(SORT_BY_NAME), fSortDescending(false),
       fFoldersFirst(true), fStartWithIcons(false), fDualPane(false), fShowToolBar(true), fShowTree(false), fStartWithTree(false), fToolBarIconSize(24), fClipboardIsCut(false), fBusyCount(0)
 {
     _LoadSettings();
@@ -91,6 +98,7 @@ void MainWindow::_LoadSettings()
     BMessage msg;
     if (msg.Unflatten(&file) == B_OK) {
         msg.FindBool("show_hidden", &fShowHidden);
+        msg.FindBool("show_thumbs", &fShowThumbnails);
         int32 sm = 0;
         if (msg.FindInt32("sort_mode", &sm) == B_OK) fSortMode = (SortMode)sm;
         msg.FindBool("sort_desc", &fSortDescending);
@@ -115,6 +123,7 @@ void MainWindow::_SaveSettings()
     if (file.InitCheck() != B_OK) return;
     BMessage msg('stng');
     msg.AddBool("show_hidden", fShowHidden);
+    msg.AddBool("show_thumbs", fShowThumbnails);
     msg.AddInt32("sort_mode", (int32)fSortMode);
     msg.AddBool("sort_desc", fSortDescending);
     msg.AddBool("folders_first", fFoldersFirst);
@@ -391,6 +400,8 @@ void MainWindow::_ApplyOptionsToPanes()
 {
     fLeftPane->SetViewOptions(fShowHidden, fSortMode, fSortDescending, fFoldersFirst);
     fRightPane->SetViewOptions(fShowHidden, fSortMode, fSortDescending, fFoldersFirst);
+    fLeftPane->SetShowThumbnails(fShowThumbnails);
+    fRightPane->SetShowThumbnails(fShowThumbnails);
 }
 
 void MainWindow::_PromptName(const char* title, const char* initialText, uint32 msgWhat)
@@ -455,6 +466,10 @@ void MainWindow::_RebuildMenuBar()
     BMenu* editMenu = new BMenu(TR("Edycja"));
     editMenu->AddItem(new IconMenuItem(TR("Zaznacz wszystko"), new BMessage(MSG_SELECT_ALL),
         IconMenuItem::IconForAction(MICON_SELECT_ALL), 'A'));
+    editMenu->AddItem(new IconMenuItem(TR("Zaznacz według wzorca..."), new BMessage(MSG_SELECT_PATTERN),
+        IconMenuItem::IconForAction(MICON_SELECT_ALL), 'S'));
+    editMenu->AddItem(new IconMenuItem(TR("Odwróć zaznaczenie"), new BMessage(MSG_INVERT_SEL),
+        IconMenuItem::IconForAction(MICON_SELECT_ALL)));
     editMenu->AddSeparatorItem();
     editMenu->AddItem(new IconMenuItem(TR("Wytnij"), new BMessage(MSG_CUT),
         IconMenuItem::IconForAction(MICON_CUT), 'X'));
@@ -472,6 +487,8 @@ void MainWindow::_RebuildMenuBar()
         IconMenuItem::IconForAction(MICON_RENAME), 'E'));
     editMenu->AddItem(new IconMenuItem(TR("Masowa zmiana nazw..."), new BMessage(MSG_BULK_RENAME),
         IconMenuItem::IconForAction(MICON_RENAME)));
+    editMenu->AddItem(new IconMenuItem(TR("Konfiguruj własne akcje..."), new BMessage(MSG_CUSTOM_ACTIONS),
+        IconMenuItem::IconForAction(MICON_RENAME)));
     editMenu->AddItem(new IconMenuItem(TR("Przenieś do Kosza"), new BMessage(MSG_TRASH),
         IconMenuItem::IconForAction(MICON_TRASH)));
     fMenuBar->AddItem(editMenu);
@@ -481,6 +498,11 @@ void MainWindow::_RebuildMenuBar()
         IconMenuItem::IconForAction(MICON_DUAL_PANE));
     fDualPaneItem->SetMarked(fDualPane);
     viewMenu->AddItem(fDualPaneItem);
+
+    fCompareDirsItem = new IconMenuItem(TR("Porównaj katalogi"), new BMessage(MSG_COMPARE_DIRS),
+        IconMenuItem::IconForAction(MICON_DUAL_PANE));
+    fCompareDirsItem->SetEnabled(fDualPane);
+    viewMenu->AddItem(fCompareDirsItem);
 
     fToolBarItem = new IconMenuItem(TR("Pasek narzędzi"), new BMessage(MSG_TOGGLE_TOOLBAR), IconMenuItem::IconForAction(MICON_TOOLBAR));
     fToolBarItem->SetMarked(fShowToolBar);
@@ -532,6 +554,8 @@ void MainWindow::_RebuildMenuBar()
     fSortSizeItem->SetMarked(fSortMode == SORT_BY_SIZE);
     fSortTypeItem = new BMenuItem(TR("Typ pliku (MIME)"), new BMessage(MSG_SORT_TYPE));
     fSortTypeItem->SetMarked(fSortMode == SORT_BY_TYPE);
+    fSortDateItem = new BMenuItem(TR("Data modyfikacji"), new BMessage(MSG_SORT_DATE));
+    fSortDateItem->SetMarked(fSortMode == SORT_BY_DATE);
     fSortDescItem = new BMenuItem(TR("Malejąco"), new BMessage(MSG_SORT_DESC));
     fSortDescItem->SetMarked(fSortDescending);
     fFoldersFirstItem = new BMenuItem(TR("Katalogi na początku"), new BMessage(MSG_FOLDERS_FIRST));
@@ -540,6 +564,7 @@ void MainWindow::_RebuildMenuBar()
     sortMenu->AddItem(fSortNameItem);
     sortMenu->AddItem(fSortSizeItem);
     sortMenu->AddItem(fSortTypeItem);
+    sortMenu->AddItem(fSortDateItem);
     sortMenu->AddSeparatorItem();
     sortMenu->AddItem(fSortDescItem);
     sortMenu->AddSeparatorItem();
@@ -552,8 +577,15 @@ void MainWindow::_RebuildMenuBar()
     fHiddenMenuItem->SetMarked(fShowHidden);
     viewMenu->AddItem(fHiddenMenuItem);
 
+    fThumbnailsItem = new IconMenuItem(TR("Pokazuj miniatury obrazów"), new BMessage(MSG_TOGGLE_THUMBS),
+        IconMenuItem::IconForAction(MICON_VIEW_ICONS));
+    fThumbnailsItem->SetMarked(fShowThumbnails);
+    viewMenu->AddItem(fThumbnailsItem);
+
     viewMenu->AddItem(new IconMenuItem(TR("Filtruj pliki..."), new BMessage(MSG_TOGGLE_FILTER),
         IconMenuItem::IconForAction(MICON_SORT), 'F'));
+    viewMenu->AddItem(new IconMenuItem(TR("Edytuj ścieżkę"), new BMessage(MSG_EDIT_PATH),
+        IconMenuItem::IconForAction(MICON_RENAME), 'L'));
     viewMenu->AddItem(new IconMenuItem(TR("Odśwież zawartość"), new BMessage('rfrp'),
         SystemIcons::LoadFromTrackerRes("R_ResUpNav", 16), 'R'));
     fMenuBar->AddItem(viewMenu);
@@ -698,6 +730,8 @@ void MainWindow::_ShowContextMenu(BPoint screenWhere)
         if (fDualPane) {
             menu->AddItem(new IconMenuItem("Kopiuj do drugiego panelu (F5)", new BMessage(MSG_COPY_TO_OTHER), IconMenuItem::IconForAction(MICON_TO_OTHER)));
             menu->AddItem(new IconMenuItem("Przenieś do drugiego panelu (F6)", new BMessage(MSG_MOVE_TO_OTHER), IconMenuItem::IconForAction(MICON_TO_OTHER)));
+            if (!inTrash)
+                menu->AddItem(new IconMenuItem(TR("Utwórz dowiązanie w drugim panelu"), new BMessage(MSG_LINK_TO_OTHER), IconMenuItem::IconForAction(MICON_TO_OTHER)));
             menu->AddSeparatorItem();
         }
 
@@ -709,6 +743,8 @@ void MainWindow::_ShowContextMenu(BPoint screenWhere)
         } else {
             menu->AddItem(new IconMenuItem("Wytnij", new BMessage(MSG_CUT), IconMenuItem::IconForAction(MICON_CUT)));
             menu->AddItem(new IconMenuItem("Kopiuj", new BMessage(MSG_COPY), IconMenuItem::IconForAction(MICON_COPY)));
+            menu->AddItem(new IconMenuItem(TR("Kopiuj ścieżkę"), new BMessage(MSG_COPY_PATH), IconMenuItem::IconForAction(MICON_COPY)));
+            menu->AddItem(new IconMenuItem(TR("Utwórz dowiązanie symboliczne"), new BMessage(MSG_MAKE_SYMLINK), IconMenuItem::IconForAction(MICON_NEW_FOLDER)));
             menu->AddItem(new IconMenuItem("Zmień nazwę...", new BMessage(MSG_RENAME), IconMenuItem::IconForAction(MICON_RENAME)));
             menu->AddItem(new IconMenuItem("Przenieś do Kosza", new BMessage(MSG_TRASH),
                 IconMenuItem::IconForAction(MICON_TRASH)));
@@ -723,6 +759,19 @@ void MainWindow::_ShowContextMenu(BPoint screenWhere)
             if (refs.size() == 1 && ArchiveHelper::IsArchiveFile(refs[0].name)) {
                 menu->AddItem(new IconMenuItem(TR("Rozpakuj..."), new BMessage('xard'),
                     IconMenuItem::IconForMime("application/zip")));
+            }
+            if (refs.size() == 1) {
+                BEntry selE(&refs[0], true);
+                if (selE.InitCheck() == B_OK && !selE.IsDirectory()) {
+                    BString nm(refs[0].name);
+                    if (nm.EndsWith(".001")) {
+                        menu->AddItem(new IconMenuItem(TR("Scal części pliku (.001)..."), new BMessage(MSG_COMBINE_FILE),
+                            IconMenuItem::IconForAction(MICON_COPY)));
+                    } else {
+                        menu->AddItem(new IconMenuItem(TR("Podziel plik na części..."), new BMessage(MSG_SPLIT_FILE),
+                            IconMenuItem::IconForAction(MICON_CUT)));
+                    }
+                }
             }
         }
         menu->AddSeparatorItem();
@@ -770,6 +819,18 @@ void MainWindow::_ShowContextMenu(BPoint screenWhere)
         ? IconMenuItem::IconForRef(termRef) : nullptr;
     menu->AddItem(new IconMenuItem(TR("Otwórz Terminal tutaj"), new BMessage(MSG_OPEN_TERMINAL), termIcon));
 
+    auto customActs = CustomActions::Load();
+    bool addedCustomSep = false;
+    for (size_t i = 0; i < customActs.size(); i++) {
+        if (customActs[i].name.Length() == 0 || customActs[i].command.Length() == 0) continue;
+        if (CustomActions::MatchesSelection(customActs[i], refs, curDir)) {
+            if (!addedCustomSep) { menu->AddSeparatorItem(); addedCustomSep = true; }
+            BMessage* am = new BMessage(MSG_RUN_CUSTOM_ACT);
+            am->AddInt32("index", (int32)i);
+            menu->AddItem(new IconMenuItem(customActs[i].name.String(), am, termIcon));
+        }
+    }
+
     menu->AddSeparatorItem();
     menu->AddItem(new IconMenuItem("Właściwości...", new BMessage(MSG_PROPERTIES),
         IconMenuItem::IconForRef(refs.empty() ? curDir : refs[0])));
@@ -798,6 +859,10 @@ void MainWindow::DispatchMessage(BMessage* message, BHandler* target)
                 BView* tv = dynamic_cast<BView*>(target);
                 if (tv != nullptr && tv->Parent() != nullptr && strcmp(tv->Parent()->Name(), "filter_input") == 0) {
                     PostMessage(MSG_PANE_FILTER_CLR, fActivePane);
+                    return;
+                }
+                if (tv != nullptr && tv->Parent() != nullptr && strcmp(tv->Parent()->Name(), "path") == 0) {
+                    fActivePane->ShowBreadcrumbs();
                     return;
                 }
             }
@@ -1001,9 +1066,71 @@ void MainWindow::MessageReceived(BMessage* message)
         case MSG_TOGGLE_DUAL: {
             fDualPane = !fDualPane;
             fDualPaneItem->SetMarked(fDualPane);
+            if (fCompareDirsItem != nullptr) fCompareDirsItem->SetEnabled(fDualPane);
             if (fDualPane) { fRightPane->Show(); _SetActivePane(fActivePane); }
             else { fRightPane->Hide(); _SetActivePane(fLeftPane); }
             _SaveSettings();
+            break;
+        }
+        case MSG_COMPARE_DIRS: {
+            if (!fDualPane) break;
+            struct CmpStat { off_t size; time_t mtime; bool isDir; };
+            auto scanDir = [&](const entry_ref& dirRef) {
+                std::map<BString, CmpStat> out;
+                BPath p(&dirRef);
+                DIR* d = (p.InitCheck() == B_OK) ? opendir(p.Path()) : nullptr;
+                if (d == nullptr) return out;
+                struct dirent* dp = nullptr;
+                while ((dp = readdir(d)) != nullptr) {
+                    if (dp->d_name[0] == '\0' || strcmp(dp->d_name, ".") == 0 || strcmp(dp->d_name, "..") == 0)
+                        continue;
+                    if (!fShowHidden && dp->d_name[0] == '.')
+                        continue;
+                    BPath full(p.Path(), dp->d_name);
+                    struct stat st;
+                    if (stat(full.Path(), &st) == 0)
+                        out[BString(dp->d_name)] = { st.st_size, st.st_mtime, S_ISDIR(st.st_mode) };
+                }
+                closedir(d);
+                return out;
+            };
+
+            auto leftMap = scanDir(fLeftPane->CurrentDir());
+            auto rightMap = scanDir(fRightPane->CurrentDir());
+            std::vector<BString> selLeft, selRight;
+
+            for (const auto& kv : leftMap) {
+                auto it = rightMap.find(kv.first);
+                if (it == rightMap.end()) {
+                    selLeft.push_back(kv.first);
+                } else if (kv.second.isDir != it->second.isDir) {
+                    selLeft.push_back(kv.first);
+                } else if (!kv.second.isDir) {
+                    if (kv.second.size != it->second.size || kv.second.mtime > it->second.mtime + 2)
+                        selLeft.push_back(kv.first);
+                }
+            }
+            for (const auto& kv : rightMap) {
+                auto it = leftMap.find(kv.first);
+                if (it == leftMap.end()) {
+                    selRight.push_back(kv.first);
+                } else if (kv.second.isDir != it->second.isDir) {
+                    selRight.push_back(kv.first);
+                } else if (!kv.second.isDir) {
+                    if (kv.second.size != it->second.size || kv.second.mtime > it->second.mtime + 2)
+                        selRight.push_back(kv.first);
+                }
+            }
+
+            fLeftPane->SelectByNames(selLeft);
+            fRightPane->SelectByNames(selRight);
+            _UpdateStatusBar();
+
+            if (selLeft.empty() && selRight.empty()) {
+                (new BAlert(TR("Porównaj katalogi"),
+                    "Oba katalogi zawierają identyczne elementy.", "OK",
+                    nullptr, nullptr, B_WIDTH_AS_USUAL, B_INFO_ALERT))->Go();
+            }
             break;
         }
         case 'mntv': {
@@ -1135,9 +1262,13 @@ void MainWindow::MessageReceived(BMessage* message)
             fStartWithIcons = true; fStartListItem->SetMarked(false); fStartIconsItem->SetMarked(true);
             fLeftPane->SetIconView(true); fRightPane->SetIconView(true); _SaveSettings(); break;
         case MSG_TOGGLE_FILTER: fActivePane->ToggleFilter(); break;
+        case MSG_EDIT_PATH: fActivePane->EditPath(); break;
         case MSG_TOGGLE_HIDDEN:
             fShowHidden = !fShowHidden; fHiddenMenuItem->SetMarked(fShowHidden);
             _ApplyOptionsToPanes(); fLeftPane->Reload(); if (fDualPane) fRightPane->Reload(); _SaveSettings(); break;
+        case MSG_TOGGLE_THUMBS:
+            fShowThumbnails = !fShowThumbnails; fThumbnailsItem->SetMarked(fShowThumbnails);
+            fLeftPane->SetShowThumbnails(fShowThumbnails); fRightPane->SetShowThumbnails(fShowThumbnails); _SaveSettings(); break;
         case MSG_PANE_SORT_CHG: {
             int32 m = 0;
             bool d = false;
@@ -1147,6 +1278,7 @@ void MainWindow::MessageReceived(BMessage* message)
                 fSortNameItem->SetMarked(fSortMode == SORT_BY_NAME);
                 fSortSizeItem->SetMarked(fSortMode == SORT_BY_SIZE);
                 fSortTypeItem->SetMarked(fSortMode == SORT_BY_TYPE);
+                fSortDateItem->SetMarked(fSortMode == SORT_BY_DATE);
                 fSortDescItem->SetMarked(fSortDescending);
                 bool ff = fFoldersFirst;
                 if (message->FindBool("ffirst", &ff) == B_OK) {
@@ -1159,12 +1291,15 @@ void MainWindow::MessageReceived(BMessage* message)
         }
         case MSG_SORT_NAME:
         case MSG_SORT_SIZE:
-        case MSG_SORT_TYPE: {
+        case MSG_SORT_TYPE:
+        case MSG_SORT_DATE: {
             fSortMode = (message->what == MSG_SORT_SIZE) ? SORT_BY_SIZE :
-                        (message->what == MSG_SORT_TYPE) ? SORT_BY_TYPE : SORT_BY_NAME;
+                        (message->what == MSG_SORT_TYPE) ? SORT_BY_TYPE :
+                        (message->what == MSG_SORT_DATE) ? SORT_BY_DATE : SORT_BY_NAME;
             fSortNameItem->SetMarked(fSortMode == SORT_BY_NAME);
             fSortSizeItem->SetMarked(fSortMode == SORT_BY_SIZE);
             fSortTypeItem->SetMarked(fSortMode == SORT_BY_TYPE);
+            fSortDateItem->SetMarked(fSortMode == SORT_BY_DATE);
             _ApplyOptionsToPanes(); fLeftPane->Reload(); if (fDualPane) fRightPane->Reload(); _SaveSettings(); break;
         }
         case MSG_SORT_DESC:
@@ -1221,6 +1356,40 @@ void MainWindow::MessageReceived(BMessage* message)
             }
             break;
         }
+        case MSG_SPLIT_FILE: {
+            auto refs = fActivePane->SelectedRefs();
+            if (refs.size() == 1) {
+                BEntry e(&refs[0], true);
+                if (e.InitCheck() == B_OK && !e.IsDirectory()) {
+                    SplitFileWindow* sw = new SplitFileWindow(refs[0], fActivePane->CurrentDir(), BMessenger(this));
+                    sw->CenterIn(Frame());
+                    sw->Show();
+                }
+            }
+            break;
+        }
+        case MSG_COMBINE_FILE: {
+            auto refs = fActivePane->SelectedRefs();
+            if (refs.size() == 1 && BString(refs[0].name).EndsWith(".001")) {
+                SplitFileWindow* cw = new SplitFileWindow(refs[0], BMessenger(this));
+                cw->CenterIn(Frame());
+                cw->Show();
+            }
+            break;
+        }
+        case MSG_CUSTOM_ACTIONS: {
+            CustomActionsWindow* cw = new CustomActionsWindow();
+            cw->CenterIn(Frame());
+            cw->Show();
+            break;
+        }
+        case MSG_RUN_CUSTOM_ACT: {
+            int32 idx = -1;
+            auto customActs = CustomActions::Load();
+            if (message->FindInt32("index", &idx) == B_OK && idx >= 0 && idx < (int32)customActs.size())
+                CustomActions::Execute(customActs[idx], fActivePane->SelectedRefs(), fActivePane->CurrentDir());
+            break;
+        }
         case MSG_BULK_RENAME: {
             auto refs = fActivePane->SelectedRefs();
             if (!refs.empty()) {
@@ -1250,6 +1419,87 @@ void MainWindow::MessageReceived(BMessage* message)
             break;
         }
         case MSG_SELECT_ALL: fActivePane->SelectAll(); break;
+        case MSG_SELECT_PATTERN: _PromptName(TR("Zaznacz według wzorca..."), "*", MSG_SELECT_PAT_DO); break;
+        case MSG_SELECT_PAT_DO: {
+            const char* pat = nullptr;
+            if (message->FindString("name", &pat) == B_OK && pat != nullptr) {
+                fActivePane->SelectByPattern(pat);
+                _UpdateStatusBar();
+            }
+            break;
+        }
+        case MSG_INVERT_SEL:
+            fActivePane->InvertSelection();
+            _UpdateStatusBar();
+            break;
+        case MSG_COPY_PATH: {
+            auto refs = fActivePane->SelectedRefs();
+            BString joined;
+            if (refs.empty()) {
+                entry_ref cur = fActivePane->CurrentDir();
+                joined = BPath(&cur).Path();
+            } else {
+                for (size_t i = 0; i < refs.size(); i++) {
+                    if (i > 0) joined << "\n";
+                    joined << BPath(&refs[i]).Path();
+                }
+            }
+            if (joined.Length() > 0 && be_clipboard->Lock()) {
+                be_clipboard->Clear();
+                BMessage* clip = be_clipboard->Data();
+                if (clip != nullptr) {
+                    clip->AddData("text/plain", B_MIME_TYPE, joined.String(), joined.Length());
+                    be_clipboard->Commit();
+                }
+                be_clipboard->Unlock();
+            }
+            break;
+        }
+        case MSG_MAKE_SYMLINK: {
+            auto refs = fActivePane->SelectedRefs();
+            entry_ref cur = fActivePane->CurrentDir();
+            BPath dirPath(&cur);
+            if (!refs.empty() && dirPath.InitCheck() == B_OK) {
+                for (const auto& r : refs) {
+                    BPath srcPath(&r);
+                    if (srcPath.InitCheck() != B_OK) continue;
+                    BString baseName;
+                    baseName.SetToFormat("%s (dowiązanie)", r.name);
+                    BPath dstPath(dirPath.Path(), baseName.String());
+                    int n = 2;
+                    while (BEntry(dstPath.Path()).Exists()) {
+                        baseName.SetToFormat("%s (dowiązanie %d)", r.name, n++);
+                        dstPath.SetTo(dirPath.Path(), baseName.String());
+                    }
+                    symlink(srcPath.Path(), dstPath.Path());
+                }
+                fActivePane->Reload();
+            }
+            break;
+        }
+        case MSG_LINK_TO_OTHER: {
+            if (!fDualPane) break;
+            auto refs = fActivePane->SelectedRefs();
+            FilePane* destPane = (fActivePane == fLeftPane) ? fRightPane : fLeftPane;
+            entry_ref dest = destPane->CurrentDir();
+            BPath destDir(&dest);
+            if (!refs.empty() && destDir.InitCheck() == B_OK) {
+                for (const auto& r : refs) {
+                    BPath srcPath(&r);
+                    if (srcPath.InitCheck() != B_OK) continue;
+                    BPath dstPath(destDir.Path(), r.name);
+                    int n = 2;
+                    while (BEntry(dstPath.Path()).Exists()) {
+                        BString alt;
+                        alt.SetToFormat("%s (%d)", r.name, n++);
+                        dstPath.SetTo(destDir.Path(), alt.String());
+                    }
+                    symlink(srcPath.Path(), dstPath.Path());
+                }
+                destPane->Reload();
+            }
+            break;
+        }
         case MSG_COPY:
         case MSG_CUT: {
             auto refs = fActivePane->SelectedRefs();

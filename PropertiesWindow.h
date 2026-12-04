@@ -6,6 +6,11 @@
 #include <Bitmap.h>
 #include <Button.h>
 #include <CheckBox.h>
+#include <Clipboard.h>
+#include <OS.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <Directory.h>
 #include <Entry.h>
 #include <File.h>
@@ -26,6 +31,119 @@
 #include "MimeHelper.h"
 #include <sys/stat.h>
 #include <time.h>
+
+
+namespace BeManHash {
+
+struct MD5Ctx { uint32_t state[4]; uint64_t count; uint8_t buffer[64]; };
+
+inline void MD5Transform(uint32_t state[4], const uint8_t block[64])
+{
+    static const uint32_t k[64] = {
+        0xd76aa478,0xe8c7b756,0x242070db,0xc1bdceee,0xf57c0faf,0x4787c62a,0xa8304613,0xfd469501,
+        0x698098d8,0x8b44f7af,0xffff5bb1,0x895cd7be,0x6b901122,0xfd987193,0xa679438e,0x49b40821,
+        0xf61e2562,0xc040b340,0x265e5a51,0xe9b6c7aa,0xd62f105d,0x02441453,0xd8a1e681,0xe7d3fbc8,
+        0x21e1cde6,0xc33707d6,0xf4d50d87,0x455a14ed,0xa9e3e905,0xfcefa3f8,0x676f02d9,0x8d2a4c8a,
+        0xfffa3942,0x8771f681,0x6d9d6122,0xfde5380c,0xa4beea44,0x4bdecfa9,0xf6bb4b60,0xbebfbc70,
+        0x289b7ec6,0xeaa127fa,0xd4ef3085,0x04881d05,0xd9d4d039,0xe6db99e5,0x1fa27cf8,0xc4ac5665,
+        0xf4292244,0x432aff97,0xab9423a7,0xfc93a039,0x655b59c3,0x8f0ccc92,0xffeff47d,0x85845dd1,
+        0x6fa87e4f,0xfe2ce6e0,0xa3014314,0x4e0811a1,0xf7537e82,0xbd3af235,0x2ad7d2bb,0xeb86d391
+    };
+    static const uint8_t s[64] = {
+        7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+        4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21
+    };
+    uint32_t m[16];
+    for (int i = 0; i < 16; i++)
+        m[i] = (uint32_t)block[i*4] | ((uint32_t)block[i*4+1] << 8) | ((uint32_t)block[i*4+2] << 16) | ((uint32_t)block[i*4+3] << 24);
+    uint32_t a = state[0], b = state[1], c = state[2], d = state[3];
+    for (int i = 0; i < 64; i++) {
+        uint32_t f, g;
+        if (i < 16) { f = (b & c) | (~b & d); g = i; }
+        else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; }
+        else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; }
+        else { f = c ^ (b | ~d); g = (7 * i) % 16; }
+        uint32_t tmp = d; d = c; c = b;
+        uint32_t x = a + f + k[i] + m[g];
+        b = b + ((x << s[i]) | (x >> (32 - s[i]))); a = tmp;
+    }
+    state[0] += a; state[1] += b; state[2] += c; state[3] += d;
+}
+
+inline void MD5Init(MD5Ctx& ctx) {
+    ctx.state[0] = 0x67452301; ctx.state[1] = 0xefcdab89; ctx.state[2] = 0x98badcfe; ctx.state[3] = 0x10325476; ctx.count = 0;
+}
+
+inline void MD5Update(MD5Ctx& ctx, const uint8_t* data, size_t len) {
+    size_t idx = (size_t)(ctx.count & 63); ctx.count += len; size_t i = 0;
+    if (idx > 0 && idx + len >= 64) { memcpy(ctx.buffer + idx, data, 64 - idx); MD5Transform(ctx.state, ctx.buffer); i = 64 - idx; idx = 0; }
+    while (i + 64 <= len) { MD5Transform(ctx.state, data + i); i += 64; }
+    if (i < len) memcpy(ctx.buffer + idx, data + i, len - i);
+}
+
+inline BString MD5Final(MD5Ctx& ctx) {
+    uint64_t bits = ctx.count * 8; uint8_t pad = 0x80; MD5Update(ctx, &pad, 1); pad = 0;
+    while ((ctx.count & 63) != 56) MD5Update(ctx, &pad, 1);
+    uint8_t lb[8]; for (int i = 0; i < 8; i++) lb[i] = (uint8_t)((bits >> (i * 8)) & 0xff);
+    MD5Update(ctx, lb, 8); char hex[33];
+    for (int i = 0; i < 4; i++)
+        snprintf(hex + i*8, 9, "%02x%02x%02x%02x", (unsigned)(ctx.state[i]&0xff), (unsigned)((ctx.state[i]>>8)&0xff), (unsigned)((ctx.state[i]>>16)&0xff), (unsigned)((ctx.state[i]>>24)&0xff));
+    return BString(hex);
+}
+
+struct SHA256Ctx { uint32_t state[8]; uint64_t count; uint8_t buffer[64]; };
+
+inline void SHA256Transform(uint32_t state[8], const uint8_t block[64])
+{
+    static const uint32_t k[64] = {
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+    };
+    uint32_t w[64];
+    for (int i = 0; i < 16; i++)
+        w[i] = ((uint32_t)block[i*4] << 24) | ((uint32_t)block[i*4+1] << 16) | ((uint32_t)block[i*4+2] << 8) | (uint32_t)block[i*4+3];
+    auto rotr = [](uint32_t x, uint32_t n) { return (x >> n) | (x << (32 - n)); };
+    for (int i = 16; i < 64; i++) {
+        uint32_t s0 = rotr(w[i-15], 7) ^ rotr(w[i-15], 18) ^ (w[i-15] >> 3);
+        uint32_t s1 = rotr(w[i-2], 17) ^ rotr(w[i-2], 19) ^ (w[i-2] >> 10);
+        w[i] = w[i-16] + s0 + w[i-7] + s1;
+    }
+    uint32_t a = state[0], b = state[1], c = state[2], d = state[3], e = state[4], f = state[5], g = state[6], h = state[7];
+    for (int i = 0; i < 64; i++) {
+        uint32_t S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25), ch = (e & f) ^ (~e & g), t1 = h + S1 + ch + k[i] + w[i];
+        uint32_t S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22), maj = (a & b) ^ (a & c) ^ (b & c), t2 = S0 + maj;
+        h = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
+    }
+    state[0] += a; state[1] += b; state[2] += c; state[3] += d; state[4] += e; state[5] += f; state[6] += g; state[7] += h;
+}
+
+inline void SHA256Init(SHA256Ctx& ctx) {
+    ctx.state[0]=0x6a09e667; ctx.state[1]=0xbb67ae85; ctx.state[2]=0x3c6ef372; ctx.state[3]=0xa54ff53a;
+    ctx.state[4]=0x510e527f; ctx.state[5]=0x9b05688c; ctx.state[6]=0x1f83d9ab; ctx.state[7]=0x5be0cd19; ctx.count=0;
+}
+
+inline void SHA256Update(SHA256Ctx& ctx, const uint8_t* data, size_t len) {
+    size_t idx = (size_t)(ctx.count & 63); ctx.count += len; size_t i = 0;
+    if (idx > 0 && idx + len >= 64) { memcpy(ctx.buffer + idx, data, 64 - idx); SHA256Transform(ctx.state, ctx.buffer); i = 64 - idx; idx = 0; }
+    while (i + 64 <= len) { SHA256Transform(ctx.state, data + i); i += 64; }
+    if (i < len) memcpy(ctx.buffer + idx, data + i, len - i);
+}
+
+inline BString SHA256Final(SHA256Ctx& ctx) {
+    uint64_t bits = ctx.count * 8; uint8_t pad = 0x80; SHA256Update(ctx, &pad, 1); pad = 0;
+    while ((ctx.count & 63) != 56) SHA256Update(ctx, &pad, 1);
+    uint8_t lb[8]; for (int i = 0; i < 8; i++) lb[i] = (uint8_t)((bits >> ((7 - i) * 8)) & 0xff);
+    SHA256Update(ctx, lb, 8); char hex[65];
+    for (int i = 0; i < 8; i++) snprintf(hex + i*8, 9, "%08x", (unsigned)ctx.state[i]);
+    return BString(hex);
+}
+} // namespace BeManHash
 
 class BigIconView : public BView {
 public:
@@ -55,7 +173,7 @@ public:
     PropertiesWindow(const entry_ref& ref)
         : BWindow(BRect(200, 150, 650, 560), "Właściwości", B_TITLED_WINDOW,
                   B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
-          fRef(ref), fAppPanel(nullptr)
+          fRef(ref), fAppPanel(nullptr), fIsFile(false), fCalcHashBtn(nullptr), fMd5Control(nullptr), fSha256Control(nullptr), fCopyMd5Btn(nullptr), fCopyShaBtn(nullptr)
     {
         BEntry entry(&fRef);
         BPath path(&fRef);
@@ -75,6 +193,7 @@ public:
             BDirectory dir(&entry);
             sizeStr.SetToFormat("Folder (%d elementów)", dir.CountEntries());
         } else {
+            fIsFile = true;
             off_t sz = 0;
             entry.GetSize(&sz);
             if (sz < 1024) sizeStr.SetToFormat("%" B_PRIdOFF " B", sz);
@@ -165,13 +284,55 @@ public:
                 .Add(saveBtn)
             .End()
         .End();
+        if (fIsFile) {
+            fCalcHashBtn = new BButton("calc_hash", "Oblicz sumy kontrolne (MD5 / SHA-256)", new BMessage('chsh'));
+            fMd5Control = new BTextControl("md5_val", "MD5:", "—", nullptr);
+            fMd5Control->TextView()->MakeEditable(false);
+            fSha256Control = new BTextControl("sha_val", "SHA-256:", "—", nullptr);
+            fSha256Control->TextView()->MakeEditable(false);
+            fCopyMd5Btn = new BButton("cp_md5", "Kopiuj", new BMessage('cpmd')); fCopyMd5Btn->SetEnabled(false);
+            fCopyShaBtn = new BButton("cp_sha", "Kopiuj", new BMessage('cpsh')); fCopyShaBtn->SetEnabled(false);
+            BGroupLayout* root = dynamic_cast<BGroupLayout*>(GetLayout());
+            if (root != nullptr) {
+                int32 idx = root->CountItems() - 1;
+                BView* row1 = BLayoutBuilder::Group<>(B_HORIZONTAL, B_USE_SMALL_SPACING).Add(new BStringView("", "Sumy kontrolne:")).AddGlue().Add(fCalcHashBtn).View();
+                BView* row2 = BLayoutBuilder::Group<>(B_HORIZONTAL, B_USE_SMALL_SPACING).Add(fMd5Control).Add(fCopyMd5Btn).View();
+                BView* row3 = BLayoutBuilder::Group<>(B_HORIZONTAL, B_USE_SMALL_SPACING).Add(fSha256Control).Add(fCopyShaBtn).View();
+                root->AddView(idx, row1); root->AddView(idx + 1, row2); root->AddView(idx + 2, row3);
+            }
+        }
     }
 
     virtual ~PropertiesWindow() { delete fAppPanel; }
 
     virtual void MessageReceived(BMessage* msg)
     {
-        if (msg->what == 'dtct') {
+        if (msg->what == 'chsh' && fIsFile) {
+            fCalcHashBtn->SetEnabled(false); fMd5Control->SetText("Obliczanie..."); fSha256Control->SetText("Obliczanie...");
+            struct Job { BMessenger win; BString path; };
+            Job* j = new Job{ BMessenger(this), BString(BPath(&fRef).Path()) };
+            thread_id tid = spawn_thread([](void* d) -> int32 {
+                Job* job = (Job*)d; FILE* fp = fopen(job->path.String(), "rb");
+                BMessage res('hsdn');
+                if (fp != nullptr) {
+                    BeManHash::MD5Ctx m; BeManHash::SHA256Ctx s; BeManHash::MD5Init(m); BeManHash::SHA256Init(s);
+                    uint8_t buf[65536]; size_t n;
+                    while ((n = fread(buf, 1, sizeof(buf), fp)) > 0) { BeManHash::MD5Update(m, buf, n); BeManHash::SHA256Update(s, buf, n); }
+                    fclose(fp); res.AddBool("ok", true); res.AddString("md5", BeManHash::MD5Final(m).String()); res.AddString("sha", BeManHash::SHA256Final(s).String());
+                }
+                job->win.SendMessage(&res); delete job; return 0;
+            }, "bemanfm_hash", B_LOW_PRIORITY, j);
+            if (tid >= 0) resume_thread(tid); else delete j;
+        } else if (msg->what == 'hsdn') {
+            fCalcHashBtn->SetEnabled(true); bool ok = false;
+            if (msg->FindBool("ok", &ok) == B_OK && ok) {
+                const char *m = "", *s = ""; msg->FindString("md5", &m); msg->FindString("sha", &s);
+                fMd5Control->SetText(m); fSha256Control->SetText(s); fCopyMd5Btn->SetEnabled(true); fCopyShaBtn->SetEnabled(true);
+            } else { fMd5Control->SetText("Błąd odczytu"); fSha256Control->SetText("Błąd odczytu"); }
+        } else if (msg->what == 'cpmd' || msg->what == 'cpsh') {
+            const char* t = (msg->what == 'cpmd') ? fMd5Control->Text() : fSha256Control->Text();
+            if (be_clipboard->Lock()) { be_clipboard->Clear(); be_clipboard->Data()->AddData("text/plain", B_MIME_TYPE, t, strlen(t)); be_clipboard->Commit(); be_clipboard->Unlock(); }
+        } else if (msg->what == 'dtct') {
             BPath p(&fRef);
             update_mime_info(p.Path(), false, true, true);
             BNode node(&fRef);
@@ -341,5 +502,6 @@ private:
     BCheckBox* fApplyGlobalMime;
     BFilePanel* fAppPanel;
     BCheckBox *fUR, *fUW, *fUX, *fGR, *fGW, *fGX, *fOR, *fOW, *fOX;
+    bool fIsFile; BButton *fCalcHashBtn; BTextControl *fMd5Control, *fSha256Control; BButton *fCopyMd5Btn, *fCopyShaBtn;
 };
 #endif

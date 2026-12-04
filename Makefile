@@ -19,7 +19,7 @@ package: default
 	mimeset -f pkg_build/apps/BeManFM; \
 	ln -sf ../../../../apps/BeManFM pkg_build/data/deskbar/menu/Applications/BeManFM; \
 	echo "name BeManFM" > pkg_build/.PackageInfo; \
-	echo "version 1.1-$$REV" >> pkg_build/.PackageInfo; \
+	echo "version 1.2-$$REV" >> pkg_build/.PackageInfo; \
 	echo "architecture x86_64" >> pkg_build/.PackageInfo; \
 	echo 'summary "Natywny dwupanelowy menedżer plików dla Haiku"' >> pkg_build/.PackageInfo; \
 	echo 'description "BeManFM to lekki, dwupanelowy menedżer plików inspirowany PCManFM i Thunarem, stworzony natywnie dla Haiku."' >> pkg_build/.PackageInfo; \
@@ -27,8 +27,8 @@ package: default
 	echo 'vendor "BeManFM Project"' >> pkg_build/.PackageInfo; \
 	echo 'licenses { "MIT" }' >> pkg_build/.PackageInfo; \
 	echo 'copyrights { "2026 BeManFM Project" }' >> pkg_build/.PackageInfo; \
-	echo "provides { BeManFM = 1.1-$$REV }" >> pkg_build/.PackageInfo; \
+	echo "provides { BeManFM = 1.2-$$REV }" >> pkg_build/.PackageInfo; \
 	echo "requires { haiku }" >> pkg_build/.PackageInfo; \
-	package create -C pkg_build "BeManFM-1.1-$$REV-x86_64.hpkg"; \
+	package create -C pkg_build "BeManFM-1.2-$$REV-x86_64.hpkg"; \
 	rm -rf pkg_build; \
-	echo "Zbudowano pakiet: BeManFM-1.1-$$REV-x86_64.hpkg"
+	echo "Zbudowano pakiet: BeManFM-1.2-$$REV-x86_64.hpkg"

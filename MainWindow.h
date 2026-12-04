@@ -35,11 +35,21 @@ enum {
     MSG_RENAME          = 'renm',
     MSG_RENAME_DO       = 'rndo',
     MSG_BULK_RENAME     = 'bkrn',
+    MSG_CUSTOM_ACTIONS  = 'cuac',
+    MSG_SPLIT_FILE      = 'splf',
+    MSG_COMBINE_FILE    = 'cmbf',
+    MSG_RUN_CUSTOM_ACT  = 'rnca',
     MSG_SELECT_ALL      = 'slal',
+    MSG_SELECT_PATTERN  = 'slpt',
+    MSG_SELECT_PAT_DO   = 'slpd',
+    MSG_INVERT_SEL      = 'ivsl',
     MSG_COPY            = 'copy',
     MSG_CUT             = 'cut ',
     MSG_PASTE           = 'past',
     MSG_COPY_TO_OTHER   = 'cpot',
+    MSG_COPY_PATH       = 'cppa',
+    MSG_MAKE_SYMLINK    = 'mksy',
+    MSG_LINK_TO_OTHER   = 'lkot',
     MSG_MOVE_TO_OTHER   = 'mvot',
     MSG_TRASH           = 'trsh',
     MSG_RESTORE         = 'rest',
@@ -50,15 +60,19 @@ enum {
     MSG_VIEW_LIST       = 'vwls',
     MSG_VIEW_ICONS      = 'vwic',
     MSG_TOGGLE_HIDDEN   = 'tghd',
+    MSG_TOGGLE_THUMBS   = 'tgth',
     MSG_TOGGLE_FILTER   = 'tgfl',
+    MSG_EDIT_PATH       = 'edpt',
     MSG_SORT_NAME       = 'srnm',
     MSG_SORT_SIZE       = 'srsz',
     MSG_SORT_TYPE       = 'srtp',
+    MSG_SORT_DATE       = 'srdt',
     MSG_SORT_DESC       = 'srds',
     MSG_FOLDERS_FIRST   = 'flfr',
     MSG_START_LIST      = 'stls',
     MSG_START_ICONS     = 'stic',
     MSG_TOGGLE_DUAL     = 'tgdl',
+    MSG_COMPARE_DIRS    = 'cmpd',
     MSG_TOGGLE_TOOLBAR  = 'tgtb',
     MSG_SB_START_PLACES = 'sbsp',
     MSG_SB_START_TREE   = 'sbst',
@@ -111,6 +125,7 @@ private:
     FilePane*       fActivePane;
 
     bool            fShowHidden;
+    bool            fShowThumbnails;
     SortMode        fSortMode;
     bool            fSortDescending;
     bool            fFoldersFirst;
@@ -123,14 +138,17 @@ private:
     node_ref        fTrashNodeRef;
 
     BMenuItem*      fHiddenMenuItem;
+    BMenuItem*      fThumbnailsItem;
     BMenuItem*      fFoldersFirstItem;
     BMenuItem*      fSortDescItem;
     BMenuItem*      fSortNameItem;
     BMenuItem*      fSortSizeItem;
     BMenuItem*      fSortTypeItem;
+    BMenuItem*      fSortDateItem;
     BMenuItem*      fStartListItem;
     BMenuItem*      fStartIconsItem;
     BMenuItem*      fDualPaneItem;
+    BMenuItem*      fCompareDirsItem;
     BMenuItem*      fToolBarItem;
     BMenuItem*      fSbStartPlacesItem;
     BMenuItem*      fSbStartTreeItem;

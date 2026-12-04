@@ -17,6 +17,7 @@ struct GridItem {
     BBitmap* icon;
     bool isDir;
     bool selected;
+    bool thumbRequested;
 };
 
 class IconGridView : public BView {
@@ -26,7 +27,7 @@ public:
           fSelWhat(selMsg),
           fInvokeMsg(invokeMsg), fContextMsg(contextMsg), fSelMsg('psel'), fMidClickMsg('pmid'),
           fCellW(96), fCellH(84), fFocusIdx(-1), fAnchorIdx(-1), fLastClickIdx(-1), fLastClickTime(0),
-          fMouseDown(false), fRubberBanding(false), fDragging(false), fClickedItemIdx(-1)
+          fMouseDown(false), fRubberBanding(false), fDragging(false), fClickedItemIdx(-1), fHoverIdx(-1)
     {
         SetViewColor(ui_color(B_DOCUMENT_BACKGROUND_COLOR));
     }
@@ -37,23 +38,53 @@ public:
     {
         for (auto& item : fItems) delete item.icon;
         fItems.clear();
-        fFocusIdx = -1; fAnchorIdx = -1;
+        fFocusIdx = -1; fAnchorIdx = -1; fHoverIdx = -1;
+        SetToolTip((const char*)NULL);
         _UpdateScrollBars();
         Invalidate(); _NotifySelChanged();
     }
 
     void AddItem(const entry_ref& ref, BBitmap* icon48, const char* name, bool isDir)
     {
-        fItems.push_back({ref, BString(name), icon48, isDir, false});
+        fItems.push_back({ref, BString(name), icon48, isDir, false, false});
     }
 
     void Commit() { _UpdateScrollBars(); Invalidate(); _NotifySelChanged(); }
+
+    void UpdateItemIcon(int32 idx, BBitmap* icon48)
+    {
+        if (idx >= 0 && idx < (int32)fItems.size() && icon48 != nullptr) {
+            delete fItems[idx].icon;
+            fItems[idx].icon = icon48;
+            Invalidate(_ItemRect(idx, _Columns()));
+        } else {
+            delete icon48;
+        }
+    }
 
     void SelectAll()
     {
         for (auto& it : fItems) it.selected = true;
         Invalidate(); _NotifySelChanged();
         Window()->PostMessage(fSelMsg);
+    }
+
+    void InvertSelection()
+    {
+        for (auto& it : fItems) it.selected = !it.selected;
+        Invalidate(); _NotifySelChanged();
+        Window()->PostMessage(fSelMsg);
+    }
+
+    void SelectByNames(const std::vector<BString>& names)
+    {
+        for (auto& it : fItems) {
+            it.selected = false;
+            for (const auto& n : names) {
+                if (it.name == n) { it.selected = true; break; }
+            }
+        }
+        Invalidate(); _NotifySelChanged();
     }
 
     std::vector<entry_ref> SelectedRefs() const
@@ -81,12 +112,17 @@ public:
         int32 cols = _Columns();
         font_height fh;
         GetFontHeight(&fh);
+        std::vector<int32> needThumbs;
 
         for (int32 i = 0; i < (int32)fItems.size(); i++) {
             BRect cell = _ItemRect(i, cols);
             if (!cell.Intersects(updateRect)) continue;
 
-            const GridItem& item = fItems[i];
+            GridItem& item = fItems[i];
+            if (!item.isDir && !item.thumbRequested) {
+                item.thumbRequested = true;
+                needThumbs.push_back(i);
+            }
             if (item.selected) {
                 SetHighColor(ui_color(B_LIST_SELECTED_BACKGROUND_COLOR));
                 FillRoundRect(cell.InsetByCopy(4, 2), 4, 4);
@@ -121,6 +157,20 @@ public:
             SetHighColor(fill);
             FillRect(selRect);
             SetDrawingMode(B_OP_COPY);
+        }
+
+        if (!needThumbs.empty()) {
+            BMessage req('rqth');
+            for (int32 idx : needThumbs) req.AddInt32("idx", idx);
+            BView* p = Parent();
+            while (p != nullptr) {
+                if (p->Name() != nullptr && strstr(p->Name(), "pane") != nullptr
+                    && strcmp(p->Name(), "pane_box") != 0) {
+                    BMessenger(p).SendMessage(&req);
+                    break;
+                }
+                p = p->Parent();
+            }
         }
     }
 
@@ -225,9 +275,19 @@ public:
         Window()->PostMessage(fSelMsg);
     }
 
-    virtual void MouseMoved(BPoint where, uint32, const BMessage*)
+    virtual void MouseMoved(BPoint where, uint32 transit, const BMessage*)
     {
-        if (!fMouseDown) return;
+        if (!fMouseDown) {
+            int32 hover = (transit == B_EXITED_VIEW) ? -1 : _IndexAt(where);
+            if (hover != fHoverIdx) {
+                fHoverIdx = hover;
+                if (hover >= 0 && StringWidth(fItems[hover].name.String()) > fCellW - 8)
+                    SetToolTip(fItems[hover].name.String());
+                else
+                    SetToolTip((const char*)NULL);
+            }
+            return;
+        }
         fDragCurrent = where;
         if (fRubberBanding) {
             BRect selRect(std::min(fDragStart.x, fDragCurrent.x), std::min(fDragStart.y, fDragCurrent.y),
@@ -316,7 +376,7 @@ private:
     int32 fFocusIdx, fAnchorIdx, fLastClickIdx;
     bigtime_t fLastClickTime;
     bool fMouseDown, fRubberBanding, fDragging;
-    int32 fClickedItemIdx;
+    int32 fClickedItemIdx, fHoverIdx;
     BPoint fDragStart, fDragCurrent;
     std::vector<GridItem> fItems;
 };

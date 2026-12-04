@@ -1,4 +1,4 @@
-# BeManFM 1.1
+# BeManFM 1.2
 
 **BeManFM** is a lightweight, fast, native dual-pane file manager for **Haiku**, built directly on the Haiku C++ API (`libbe`, `libtracker`, `libtranslation`) and inspired by PCManFM and Thunar.
 

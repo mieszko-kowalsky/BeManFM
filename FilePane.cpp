@@ -1,6 +1,7 @@
 #include <PopUpMenu.h>
 #include <MenuItem.h>
 #include <sys/stat.h>
+#include <time.h>
 #include "FilePane.h"
 #include "FileOps.h"
 #include "FileProgressWindow.h"
@@ -12,12 +13,15 @@
 #include <Button.h>
 #include <Directory.h>
 #include <dirent.h>
+#include <fnmatch.h>
 #include <LayoutBuilder.h>
 #include <MimeType.h>
 #include <NodeInfo.h>
 #include <NodeMonitor.h>
 #include <Path.h>
 #include <Roster.h>
+#include <TranslationUtils.h>
+#include <Locker.h>
 #include <ScrollView.h>
 #include <TextControl.h>
 #include <algorithm>
@@ -49,7 +53,33 @@ public:
     }
 };
 
-FileRow::FileRow(const entry_ref& ref, BBitmap* icon, const char* name, off_t size, const char* typeDesc, bool isDir)
+class FileDateField : public BStringField {
+public:
+    FileDateField(const char* label, time_t mtime)
+        : BStringField(label), fTime(mtime) {}
+    time_t Time() const { return fTime; }
+private:
+    time_t fTime;
+};
+
+class FileDateColumn : public BStringColumn {
+public:
+    FileDateColumn(const char* title, float width, float minWidth, float maxWidth, alignment align)
+        : BStringColumn(title, width, minWidth, maxWidth, B_TRUNCATE_END, align) {}
+    virtual int CompareFields(BField* field1, BField* field2)
+    {
+        FileDateField* f1 = dynamic_cast<FileDateField*>(field1);
+        FileDateField* f2 = dynamic_cast<FileDateField*>(field2);
+        if (f1 != nullptr && f2 != nullptr) {
+            if (f1->Time() < f2->Time()) return -1;
+            if (f1->Time() > f2->Time()) return 1;
+            return 0;
+        }
+        return BStringColumn::CompareFields(field1, field2);
+    }
+};
+
+FileRow::FileRow(const entry_ref& ref, BBitmap* icon, const char* name, off_t size, const char* typeDesc, time_t mtime, bool isDir)
     : BRow(), fRef(ref), fIsDir(isDir)
 {
     SetField(new BBitmapField(icon), 0);
@@ -65,6 +95,13 @@ FileRow::FileRow(const entry_ref& ref, BBitmap* icon, const char* name, off_t si
         SetField(new FileSizeField(sizeStr.String(), size), 2);
     }
     SetField(new BStringField(typeDesc), 3);
+    char dateBuf[32] = "--";
+    if (mtime > 0) {
+        struct tm tmInfo;
+        if (localtime_r(&mtime, &tmInfo) != nullptr)
+            strftime(dateBuf, sizeof(dateBuf), "%Y-%m-%d %H:%M", &tmInfo);
+    }
+    SetField(new FileDateField(dateBuf, mtime), 4);
 }
 
 DraggableListView::DraggableListView(const char* name)
@@ -109,6 +146,7 @@ FilePane::FilePane(const char* name, BMessenger targetWindow)
       fTargetWindow(targetWindow),
       fActive(false),
       fShowHidden(false),
+      fShowThumbnails(true),
       fSortMode(SORT_BY_NAME),
       fSortDescending(false),
       fFoldersFirst(true),
@@ -126,14 +164,22 @@ FilePane::FilePane(const char* name, BMessenger targetWindow)
     fForwardButton = new IconButton("fwd", ICON_FORWARD, "Dalej (Alt+Strzałka w prawo)", new BMessage(MSG_PANE_FORWARD));
     fUpButton = new IconButton("up", ICON_UP, "Katalog nadrzędny (Backspace)", new BMessage(MSG_PANE_UP));
     fRefreshButton = new IconButton("refresh", ICON_REFRESH, "Odśwież zawartość panelu (Ctrl+R)", new BMessage('rfrp'));
+    fBreadcrumbBar = new BreadcrumbBar("breadcrumbs", BMessenger(this));
     fPathControl = new BTextControl("path", nullptr, "", new BMessage(MSG_PANE_PATH));
+    BView* pathHost = new BView("path_host", 0);
+    fPathCards = new BCardLayout();
+    pathHost->SetLayout(fPathCards);
+    fPathCards->AddView(fBreadcrumbBar);
+    fPathCards->AddView(fPathControl);
+    fPathCards->SetVisibleItem((int32)0);
+
     fListBtn = new IconButton("list", ICON_VIEW_LIST, "Lista szczegółowa (Alt+1)", new BMessage(MSG_PANE_VIEW_LIST));
     fIconBtn = new IconButton("icons", ICON_VIEW_ICONS, "Siatka ikon (Alt+2)", new BMessage(MSG_PANE_VIEW_ICONS));
     fSortBtn = new IconButton("sort", ICON_SORT, "Sortowanie zawartości panelu", new BMessage(MSG_PANE_SORT_MENU));
 
     fBackButton->SetEnabled(false);
     fForwardButton->SetEnabled(false);
-    fPathControl->SetExplicitMinSize(BSize(80, B_SIZE_UNSET));
+    pathHost->SetExplicitMinSize(BSize(80, B_SIZE_UNSET));
 
     fFileList = new DraggableListView("files");
     fFileList->SetExplicitMinSize(BSize(100, 100));
@@ -145,11 +191,13 @@ FilePane::FilePane(const char* name, BMessenger targetWindow)
     iconCol->SetShowHeading(false);
     BColumn* nameCol = new BStringColumn("Nazwa", 240, 80, 800, B_TRUNCATE_MIDDLE);
     BColumn* sizeCol = new FileSizeColumn("Rozmiar", 85, 50, 200, B_ALIGN_RIGHT);
-    BColumn* typeCol = new BStringColumn("Typ pliku (MIME)", 190, 70, 500, B_TRUNCATE_END);
+    BColumn* typeCol = new BStringColumn("Typ pliku (MIME)", 160, 70, 500, B_TRUNCATE_END);
+    BColumn* dateCol = new FileDateColumn("Zmodyfikowano", 130, 80, 220, B_ALIGN_LEFT);
     fFileList->AddColumn(iconCol, 0);
     fFileList->AddColumn(nameCol, 1);
     fFileList->AddColumn(sizeCol, 2);
     fFileList->AddColumn(typeCol, 3);
+    fFileList->AddColumn(dateCol, 4);
 
     fIconGrid = new IconGridView("icongrid", MSG_PANE_INVOKED, MSG_PANE_CONTEXT);
     BScrollView* gridScroll = new BScrollView("grid_scroll", fIconGrid, 0, false, true, B_NO_BORDER);
@@ -181,7 +229,7 @@ FilePane::FilePane(const char* name, BMessenger targetWindow)
 
     fBorderBox = new BBox("pane_box");
     BGroupLayout* boxLayout = new BGroupLayout(B_VERTICAL, 0);
-    boxLayout->SetInsets(2, 2, 2, 2);
+    boxLayout->SetInsets(3, 6, 3, 3);
     fBorderBox->SetLayout(boxLayout);
     fBorderBox->AddChild(fTabBar);
     fBorderBox->AddChild(cardHost);
@@ -193,7 +241,7 @@ FilePane::FilePane(const char* name, BMessenger targetWindow)
             .Add(fForwardButton)
             .Add(fUpButton)
             .Add(fRefreshButton)
-            .Add(fPathControl)
+            .Add(pathHost, 1.0f)
             .Add(fListBtn)
             .Add(fIconBtn)
             .Add(fSortBtn)
@@ -214,6 +262,7 @@ void FilePane::AttachedToWindow()
     fForwardButton->SetTarget(this);
     fUpButton->SetTarget(this);
     fRefreshButton->SetTarget(this);
+    fBreadcrumbBar->SetTarget(this);
     fPathControl->SetTarget(this);
     fListBtn->SetTarget(this);
     fIconBtn->SetTarget(this);
@@ -267,6 +316,14 @@ void FilePane::SetViewOptions(bool showHidden, SortMode sortMode, bool desc, boo
     fShowHidden = showHidden; fSortMode = sortMode;
     fSortDescending = desc; fFoldersFirst = foldersFirst;
     Reload();
+}
+
+void FilePane::SetShowThumbnails(bool showThumbs)
+{
+    if (fShowThumbnails != showThumbs) {
+        fShowThumbnails = showThumbs;
+        Reload();
+    }
 }
 
 BBitmap* FilePane::_GetIconForEntry(const entry_ref& ref, int32 size)
@@ -356,11 +413,114 @@ void FilePane::GoForward()
     }
 }
 
+static BLocker sTranslatorLock("bemanfm_translator_lock");
+
+static bool _IsImageExt(const char* name)
+{
+    const char* dot = strrchr(name, '.');
+    if (dot == nullptr) return false;
+    return strcasecmp(dot, ".jpg") == 0 || strcasecmp(dot, ".jpeg") == 0
+        || strcasecmp(dot, ".png") == 0 || strcasecmp(dot, ".webp") == 0
+        || strcasecmp(dot, ".gif") == 0 || strcasecmp(dot, ".bmp") == 0;
+}
+
+static BBitmap* _CreateThumbnail48(const char* path)
+{
+    BBitmap* src = nullptr;
+    if (sTranslatorLock.Lock()) {
+        src = BTranslationUtils::GetBitmap(path);
+        sTranslatorLock.Unlock();
+    }
+    if (src == nullptr || !src->IsValid()) { delete src; return nullptr; }
+    color_space cs = src->ColorSpace();
+    if (cs != B_RGB32 && cs != B_RGBA32) { delete src; return nullptr; }
+
+    BRect sb = src->Bounds();
+    int32 sw = (int32)sb.Width() + 1;
+    int32 sh = (int32)sb.Height() + 1;
+    if (sw <= 0 || sh <= 0) { delete src; return nullptr; }
+
+    float scale = std::min(46.0f / sw, 46.0f / sh);
+    if (scale > 1.0f) scale = 1.0f;
+    int32 dw = std::max(1, (int32)(sw * scale));
+    int32 dh = std::max(1, (int32)(sh * scale));
+    int32 ox = (48 - dw) / 2;
+    int32 oy = (48 - dh) / 2;
+
+    BBitmap* thumb = new BBitmap(BRect(0, 0, 47, 47), B_RGBA32);
+    memset(thumb->Bits(), 0, thumb->BitsLength());
+
+    const uint8_t* srcBits = (const uint8_t*)src->Bits();
+    int32 srcBpr = src->BytesPerRow();
+    uint8_t* dstBits = (uint8_t*)thumb->Bits();
+    int32 dstBpr = thumb->BytesPerRow();
+    bool opaque = (cs == B_RGB32);
+
+    for (int32 y = 0; y < dh; y++) {
+        int32 sy = std::min(sh - 1, (y * sh) / dh);
+        const uint32_t* sRow = (const uint32_t*)(srcBits + sy * srcBpr);
+        uint32_t* dRow = (uint32_t*)(dstBits + (oy + y) * dstBpr);
+        for (int32 x = 0; x < dw; x++) {
+            int32 sx = std::min(sw - 1, (x * sw) / dw);
+            uint32_t px = sRow[sx];
+            if (opaque) px |= 0xFF000000U;
+            dRow[ox + x] = px;
+        }
+    }
+    delete src;
+    return thumb;
+}
+
+struct ThumbTask { int32 index; BString path; };
+static std::map<BString, BBitmap*> sThumbCache;
+static BLocker sThumbCacheLock("bemanfm_thumb_cache");
+
+static BBitmap* _GetCachedThumb(const BString& key)
+{
+    BBitmap* copy = nullptr;
+    if (sThumbCacheLock.Lock()) {
+        auto it = sThumbCache.find(key);
+        if (it != sThumbCache.end() && it->second != nullptr)
+            copy = new BBitmap(it->second);
+        sThumbCacheLock.Unlock();
+    }
+    return copy;
+}
+
+static void _PutCachedThumb(const BString& key, const BBitmap* bmp)
+{
+    if (bmp == nullptr) return;
+    if (sThumbCacheLock.Lock()) {
+        if (sThumbCache.size() >= 400) {
+            auto oldest = sThumbCache.begin();
+            delete oldest->second;
+            sThumbCache.erase(oldest);
+        }
+        auto it = sThumbCache.find(key);
+        if (it != sThumbCache.end()) {
+            delete it->second;
+            it->second = new BBitmap(bmp);
+        } else {
+            sThumbCache[key] = new BBitmap(bmp);
+        }
+        sThumbCacheLock.Unlock();
+    }
+}
+
+
+struct ThumbJob {
+    BMessenger targetPane;
+    int32* genPtr;
+    int32 gen;
+    std::vector<ThumbTask> tasks;
+};
+
 struct DirLoadJob {
     BMessenger targetPane;
     entry_ref dirRef;
     int32 generation;
     bool showHidden;
+    bool showThumbnails;
     BString filterText;
     SortMode sortMode;
     bool sortDescending;
@@ -406,7 +566,14 @@ int32 FilePane::_LoaderWorker(void* data)
             if (target.InitCheck() == B_OK && target.IsDirectory()) isDir = true;
         }
         off_t size = 0;
-        if (!isDir) entry.GetSize(&size);
+        time_t mtime = 0;
+        struct stat st;
+        if (stat(fullPath.Path(), &st) == 0) {
+            if (!isDir) size = st.st_size;
+            mtime = st.st_mtime;
+        } else if (!isDir) {
+            entry.GetSize(&size);
+        }
 
         char mimeStr[B_MIME_TYPE_LENGTH];
         MimeHelper::DetectMime(ref, mimeStr, sizeof(mimeStr));
@@ -416,7 +583,7 @@ int32 FilePane::_LoaderWorker(void* data)
 
         if (isDir) folders++; else files++;
         items->push_back({
-            ref, BString(dp->d_name), size, BString(shortDesc), isDir,
+            ref, BString(dp->d_name), size, BString(shortDesc), mtime, isDir,
             _GetIconForEntry(ref, 16), _GetIconForEntry(ref, 48)
         });
     }
@@ -430,6 +597,8 @@ int32 FilePane::_LoaderWorker(void* data)
         } else if (job->sortMode == SORT_BY_TYPE) {
             cmp = strcasecmp(a.typeDesc.String(), b.typeDesc.String());
             if (cmp == 0) cmp = strcasecmp(a.name.String(), b.name.String());
+        } else if (job->sortMode == SORT_BY_DATE) {
+            cmp = (a.mtime < b.mtime) ? -1 : ((a.mtime > b.mtime) ? 1 : strcasecmp(a.name.String(), b.name.String()));
         } else {
             cmp = strcasecmp(a.name.String(), b.name.String());
         }
@@ -485,6 +654,7 @@ void FilePane::LoadDirectory(const entry_ref& dirRef, bool recordHistory)
 
     BPath path(&dirRef);
     fPathControl->SetText(path.Path());
+    fBreadcrumbBar->SetPath(path.Path());
 
     int32 gen = atomic_add(&fLoadGeneration, 1) + 1;
 
@@ -496,7 +666,7 @@ void FilePane::LoadDirectory(const entry_ref& dirRef, bool recordHistory)
     fTargetWindow.SendMessage(&busyMsg);
 
     DirLoadJob* job = new DirLoadJob{
-        BMessenger(this), dirRef, gen, fShowHidden, fFilterText,
+        BMessenger(this), dirRef, gen, fShowHidden, fShowThumbnails, fFilterText,
         fSortMode, fSortDescending, fFoldersFirst
     };
     thread_id tid = spawn_thread(_LoaderWorker, "bemanfm_dir_loader", B_NORMAL_PRIORITY, job);
@@ -519,6 +689,22 @@ void FilePane::StartFilterWithChar(const char* bytes, int32 numBytes)
 
     fFilterText = cur;
     Reload();
+}
+
+void FilePane::EditPath()
+{
+    fPathCards->SetVisibleItem((int32)1);
+    fPathControl->MakeFocus(true);
+    if (fPathControl->TextView() != nullptr)
+        fPathControl->TextView()->SelectAll();
+}
+
+void FilePane::ShowBreadcrumbs()
+{
+    fPathControl->SetText(BPath(&fCurrentDir).Path());
+    fPathCards->SetVisibleItem((int32)0);
+    if (IsIconView()) fIconGrid->MakeFocus(true);
+    else fFileList->MakeFocus(true);
 }
 
 void FilePane::ToggleFilter()
@@ -547,6 +733,60 @@ void FilePane::SelectAll()
         msg.AddPointer("pane", this);
         fTargetWindow.SendMessage(&msg);
     }
+}
+
+void FilePane::SelectByNames(const std::vector<BString>& names)
+{
+    atomic_add(&fSelCalcGen, 1);
+    fAsyncSelText = "";
+    fIconGrid->SelectByNames(names);
+    fFileList->DeselectAll();
+    for (int32 i = 0; i < fFileList->CountRows(); i++) {
+        FileRow* fRow = dynamic_cast<FileRow*>(fFileList->RowAt(i));
+        if (fRow != nullptr) {
+            BString rowName(fRow->Ref().name);
+            for (const auto& n : names) {
+                if (rowName == n) {
+                    fFileList->AddToSelection(fRow);
+                    break;
+                }
+            }
+        }
+    }
+    if (fActive) {
+        BMessage msg(MSG_PANE_ACTIVATED);
+        msg.AddPointer("pane", this);
+        fTargetWindow.SendMessage(&msg);
+    }
+}
+
+void FilePane::InvertSelection()
+{
+    atomic_add(&fSelCalcGen, 1);
+    fAsyncSelText = "";
+    fIconGrid->InvertSelection();
+    for (int32 i = 0; i < fFileList->CountRows(); i++) {
+        BRow* row = fFileList->RowAt(i);
+        if (row->IsSelected()) fFileList->Deselect(row);
+        else fFileList->AddToSelection(row);
+    }
+    if (fActive) {
+        BMessage msg(MSG_PANE_ACTIVATED);
+        msg.AddPointer("pane", this);
+        fTargetWindow.SendMessage(&msg);
+    }
+}
+
+void FilePane::SelectByPattern(const char* pattern)
+{
+    if (pattern == nullptr || strlen(pattern) == 0) return;
+    std::vector<BString> matched;
+    for (int32 i = 0; i < fFileList->CountRows(); i++) {
+        FileRow* fRow = dynamic_cast<FileRow*>(fFileList->RowAt(i));
+        if (fRow != nullptr && fnmatch(pattern, fRow->Ref().name, FNM_CASEFOLD) == 0)
+            matched.push_back(BString(fRow->Ref().name));
+    }
+    SelectByNames(matched);
 }
 
 static std::map<BString, off_t> sDirSizeCache;
@@ -730,6 +970,72 @@ void FilePane::MessageReceived(BMessage* message)
             }
             break;
         }
+        case 'rqth': {
+            if (!fShowThumbnails || !IsIconView()) break;
+            std::vector<ThumbTask> tasks;
+            int32 idx = -1;
+            for (int32 i = 0; message->FindInt32("idx", i, &idx) == B_OK; i++) {
+                if (idx < 0 || fIconGrid->IsItemDir(idx)) continue;
+                entry_ref ref = fIconGrid->ItemRef(idx);
+                if (!_IsImageExt(ref.name)) continue;
+                BPath fp(&ref);
+                if (fp.InitCheck() != B_OK) continue;
+                struct stat st;
+                if (stat(fp.Path(), &st) != 0 || st.st_size <= 0 || st.st_size > 12 * 1024 * 1024) continue;
+
+                BString key;
+                key.SetToFormat("%s|%lld|%ld", fp.Path(), (long long)st.st_size, (long)st.st_mtime);
+                BBitmap* cached = _GetCachedThumb(key);
+                if (cached != nullptr) {
+                    fIconGrid->UpdateItemIcon(idx, cached);
+                } else {
+                    tasks.push_back({ idx, BString(fp.Path()) });
+                }
+            }
+            if (!tasks.empty()) {
+                ThumbJob* tj = new ThumbJob{ BMessenger(this), &fLoadGeneration, fLoadGeneration, std::move(tasks) };
+                thread_id ttid = spawn_thread([](void* d) -> int32 {
+                    ThumbJob* job = (ThumbJob*)d;
+                    for (const auto& t : job->tasks) {
+                        if (atomic_get(job->genPtr) != job->gen) break;
+                        struct stat st;
+                        if (stat(t.path.String(), &st) != 0) continue;
+                        BString key;
+                        key.SetToFormat("%s|%lld|%ld", t.path.String(), (long long)st.st_size, (long)st.st_mtime);
+                        BBitmap* bmp = _GetCachedThumb(key);
+                        if (bmp == nullptr) {
+                            bmp = _CreateThumbnail48(t.path.String());
+                            if (bmp != nullptr) _PutCachedThumb(key, bmp);
+                        }
+                        if (bmp != nullptr) {
+                            if (atomic_get(job->genPtr) != job->gen) { delete bmp; break; }
+                            BMessage m('thmb');
+                            m.AddInt32("gen", job->gen);
+                            m.AddInt32("idx", t.index);
+                            m.AddPointer("bmp", bmp);
+                            if (job->targetPane.SendMessage(&m) != B_OK) { delete bmp; break; }
+                        }
+                        snooze(5000);
+                    }
+                    delete job;
+                    return 0;
+                }, "bemanfm_thumbs", B_LOW_PRIORITY, tj);
+                if (ttid >= 0) resume_thread(ttid);
+                else delete tj;
+            }
+            break;
+        }
+        case 'thmb': {
+            int32 gen = 0, idx = -1;
+            void* ptr = nullptr;
+            if (message->FindInt32("gen", &gen) == B_OK && message->FindInt32("idx", &idx) == B_OK
+                && message->FindPointer("bmp", &ptr) == B_OK && ptr != nullptr) {
+                BBitmap* bmp = static_cast<BBitmap*>(ptr);
+                if (gen == fLoadGeneration) fIconGrid->UpdateItemIcon(idx, bmp);
+                else delete bmp;
+            }
+            break;
+        }
         case MSG_PANE_LOADED: {
             int32 gen = 0;
             void* ptr = nullptr;
@@ -747,8 +1053,9 @@ void FilePane::MessageReceived(BMessage* message)
                     fTotalFolders = folders;
                     fTotalFiles = files;
 
-                    for (const auto& it : *items) {
-                        fFileList->AddRow(new FileRow(it.ref, it.icon16, it.name.String(), it.size, it.typeDesc.String(), it.isDir));
+                    for (int32 i = 0; i < (int32)items->size(); i++) {
+                        const auto& it = (*items)[i];
+                        fFileList->AddRow(new FileRow(it.ref, it.icon16, it.name.String(), it.size, it.typeDesc.String(), it.mtime, it.isDir));
                         fIconGrid->AddItem(it.ref, it.icon48, it.name.String(), it.isDir);
                     }
                     fIconGrid->Commit();
@@ -853,7 +1160,17 @@ void FilePane::MessageReceived(BMessage* message)
             }
             break;
         }
-        case MSG_PANE_PATH: LoadDirectory(fPathControl->Text()); break;
+        case 'pped': EditPath(); break;
+        case 'ppbc': {
+            const char* p = nullptr;
+            if (message->FindString("path", &p) == B_OK && p != nullptr)
+                LoadDirectory(p);
+            break;
+        }
+        case MSG_PANE_PATH:
+            LoadDirectory(fPathControl->Text());
+            ShowBreadcrumbs();
+            break;
         case MSG_PANE_VIEW_LIST: SetIconView(false); break;
         case MSG_PANE_VIEW_ICONS: SetIconView(true); break;
         case MSG_PANE_SORT_MENU: {
@@ -864,6 +1181,8 @@ void FilePane::MessageReceived(BMessage* message)
             mSize->SetMarked(fSortMode == SORT_BY_SIZE);
             BMenuItem* mType = new BMenuItem("Typ pliku (MIME)", new BMessage('srt2'));
             mType->SetMarked(fSortMode == SORT_BY_TYPE);
+            BMenuItem* mDate = new BMenuItem("Data modyfikacji", new BMessage('srt3'));
+            mDate->SetMarked(fSortMode == SORT_BY_DATE);
             BMenuItem* mDesc = new BMenuItem("Malejąco", new BMessage('srtd'));
             mDesc->SetMarked(fSortDescending);
             BMenuItem* mFirs = new BMenuItem("Katalogi na początku", new BMessage('srtf'));
@@ -872,6 +1191,7 @@ void FilePane::MessageReceived(BMessage* message)
             sm->AddItem(mName);
             sm->AddItem(mSize);
             sm->AddItem(mType);
+            sm->AddItem(mDate);
             sm->AddSeparatorItem();
             sm->AddItem(mDesc);
             sm->AddSeparatorItem();
@@ -885,11 +1205,13 @@ void FilePane::MessageReceived(BMessage* message)
         case 'srt0':
         case 'srt1':
         case 'srt2':
+        case 'srt3':
         case 'srtd':
         case 'srtf': {
             if (message->what == 'srt0') fSortMode = SORT_BY_NAME;
             else if (message->what == 'srt1') fSortMode = SORT_BY_SIZE;
             else if (message->what == 'srt2') fSortMode = SORT_BY_TYPE;
+            else if (message->what == 'srt3') fSortMode = SORT_BY_DATE;
             else if (message->what == 'srtd') fSortDescending = !fSortDescending;
             else if (message->what == 'srtf') fFoldersFirst = !fFoldersFirst;
 

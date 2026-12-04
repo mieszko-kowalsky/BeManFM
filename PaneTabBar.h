@@ -25,8 +25,12 @@ public:
           fTargetPane(targetPane), fSelected(0)
     {
         SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
-        SetExplicitMinSize(BSize(60, 28));
-        SetExplicitMaxSize(BSize(B_SIZE_UNLIMITED, 28));
+        font_height fh;
+        GetFontHeight(&fh);
+        float barH = std::max(26.0f, ceilf(fh.ascent + fh.descent + 12.0f));
+        SetExplicitMinSize(BSize(60, barH));
+        SetExplicitPreferredSize(BSize(B_SIZE_UNLIMITED, barH));
+        SetExplicitMaxSize(BSize(B_SIZE_UNLIMITED, barH));
     }
 
     void SetTarget(BMessenger target) { fTargetPane = target; }
@@ -171,14 +175,15 @@ private:
         float availW = Bounds().Width() - 30.0f;
         int32 n = (int32)fTabs.size();
         float tabW = n > 0 ? std::min(150.0f, std::max(60.0f, availW / n)) : 120.0f;
-        float h = Bounds().Height();
+        float h = std::max(Bounds().Height(), ExplicitMinSize().height);
         float x = 2.0f;
+        float midY = 2.0f + (h - 2.0f) / 2.0f;
         for (int32 i = 0; i < n; i++) {
             fTabs[i].tabRect = BRect(x, 2, x + tabW - 2, h);
-            fTabs[i].closeRect = BRect(x + tabW - 18, 6, x + tabW - 5, h - 5);
+            fTabs[i].closeRect = BRect(x + tabW - 18, midY - 6.0f, x + tabW - 5, midY + 7.0f);
             x += tabW;
         }
-        fPlusRect = BRect(x + 2, 4, x + 22, h - 3);
+        fPlusRect = BRect(x + 2, midY - 10.0f, x + 22, midY + 10.0f);
     }
 
     BMessenger fTargetPane;

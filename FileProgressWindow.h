@@ -29,7 +29,7 @@ public:
         : BWindow(BRect(220, 180, 640, 320), isMove ? "Przenoszenie plików..." : "Kopiowanie plików...",
                   B_TITLED_WINDOW, B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS),
           fRefs(refs), fDestDir(destDir), fIsMove(isMove), fCancelRequested(false),
-          fConflictMode(CONFLICT_ASK), fTotalBytes(0), fDoneBytes(0), fThread(-1)
+          fConflictMode(CONFLICT_ASK), fTotalBytes(0), fDoneBytes(0), fStartTime(0), fThread(-1)
     {
         fFileLabel = new BStringView("fp_file", "Przygotowywanie listy plików...");
         fFileLabel->SetExplicitMinSize(BSize(380, B_SIZE_UNSET));
@@ -152,6 +152,18 @@ private:
         else
             trail.SetToFormat("%.1f / %.1f KB", fDoneBytes / 1024.0, fTotalBytes / 1024.0);
 
+        double elapsed = (fStartTime > 0) ? ((now - fStartTime) / 1000000.0) : 0.0;
+        if (elapsed >= 0.35 && fDoneBytes > 0) {
+            double speed = fDoneBytes / elapsed;
+            int remSec = (fTotalBytes > fDoneBytes && speed > 1.0) ? (int)((fTotalBytes - fDoneBytes) / speed) : 0;
+            BString etaStr;
+            if (remSec >= 3600)
+                etaStr.SetToFormat("  |  %.1f MB/s  |  Pozostało: %d:%02d:%02d", speed / 1048576.0, remSec / 3600, (remSec % 3600) / 60, remSec % 60);
+            else
+                etaStr.SetToFormat("  |  %.1f MB/s  |  Pozostało: %02d:%02d", speed / 1048576.0, remSec / 60, remSec % 60);
+            trail << etaStr;
+        }
+
         BMessage m('prog');
         if (currentName != nullptr) m.AddString("name", currentName);
         m.AddFloat("pct", pct);
@@ -242,6 +254,7 @@ private:
     {
         if (!_CheckConflictsBeforeStart()) { PostMessage('done'); return; }
         for (const auto& r : fRefs) fTotalBytes += _CalculateSize(r);
+        fStartTime = system_time();
 
         for (const auto& r : fRefs) {
             if (fCancelRequested) break;
@@ -276,6 +289,7 @@ private:
     ConflictMode fConflictMode;
     off_t fTotalBytes;
     off_t fDoneBytes;
+    bigtime_t fStartTime;
     thread_id fThread;
     BStringView* fFileLabel;
     BStatusBar* fStatusBar;

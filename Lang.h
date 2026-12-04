@@ -77,17 +77,24 @@ inline const std::map<std::string, Entry>& Dict()
 
         // Menu Edycja
         { "Zaznacz wszystko", { "Select All", "Alles auswählen", "Tout sélectionner", "Seleccionar todo" } },
+        { "Zaznacz według wzorca...", { "Select by Pattern...", "Nach Muster auswählen...", "Sélectionner par motif...", "Seleccionar por patrón..." } },
+        { "Odwróć zaznaczenie", { "Invert Selection", "Auswahl umkehren", "Inverser la sélection", "Invertir selección" } },
         { "Wytnij", { "Cut", "Ausschneiden", "Couper", "Cortar" } },
         { "Kopiuj", { "Copy", "Kopieren", "Copier", "Copiar" } },
+        { "Kopiuj ścieżkę", { "Copy Path", "Pfad kopieren", "Copier le chemin", "Copiar ruta" } },
+        { "Utwórz dowiązanie symboliczne", { "Create Symbolic Link", "Symbolischen Link erstellen", "Créer un lien symbolique", "Crear enlace simbólico" } },
+        { "Utwórz dowiązanie w drugim panelu", { "Create Link in Other Pane", "Link in anderem Panel erstellen", "Créer un lien dans l'autre panneau", "Crear enlace en el otro panel" } },
         { "Wklej", { "Paste", "Einfügen", "Coller", "Pegar" } },
         { "Kopiuj do drugiego panelu (F5)", { "Copy to Other Pane (F5)", "In anderes Panel kopieren (F5)", "Copier vers l'autre panneau (F5)", "Copiar al otro panel (F5)" } },
         { "Przenieś do drugiego panelu (F6)", { "Move to Other Pane (F6)", "In anderes Panel verschieben (F6)", "Déplacer vers l'autre panneau (F6)", "Mover al otro panel (F6)" } },
         { "Zmień nazwę...", { "Rename...", "Umbenennen...", "Renommer...", "Renombrar..." } },
         { "Masowa zmiana nazw...", { "Bulk Rename...", "Massenumbenennung...", "Renommage en masse...", "Renombrado masivo..." } },
+        { "Konfiguruj własne akcje...", { "Configure Custom Actions...", "Benutzerdefinierte Aktionen...", "Configurer les actions...", "Configurar acciones..." } },
         { "Przenieś do Kosza", { "Move to Trash", "In den Papierkorb", "Mettre à la corbeille", "Mover a la papelera" } },
 
         // Menu Widok
         { "Tryb dwupanelowy (F3)", { "Dual-Pane Mode (F3)", "Zweifenstermodus (F3)", "Mode double panneau (F3)", "Modo doble panel (F3)" } },
+        { "Porównaj katalogi", { "Compare Directories", "Verzeichnisse vergleichen", "Comparer les dossiers", "Comparar directorios" } },
         { "Pasek narzędzi", { "Toolbar", "Werkzeugleiste", "Barre d'outils", "Barra de herramientas" } },
         { "Domyślna zakładka boczna", { "Default Sidebar Tab", "Standard-Seitenleiste", "Onglet latéral par défaut", "Pestaña lateral predeterminada" } },
         { "Miejsca", { "Places", "Orte", "Emplacements", "Lugares" } },
@@ -104,10 +111,13 @@ inline const std::map<std::string, Entry>& Dict()
         { "Nazwa", { "Name", "Name", "Nom", "Nombre" } },
         { "Rozmiar", { "Size", "Größe", "Taille", "Tamaño" } },
         { "Typ pliku (MIME)", { "File Type (MIME)", "Dateityp (MIME)", "Type de fichier (MIME)", "Tipo de archivo (MIME)" } },
+        { "Data modyfikacji", { "Modification Date", "Änderungsdatum", "Date de modification", "Fecha de modificación" } },
         { "Malejąco", { "Descending", "Absteigend", "Décroissant", "Descendente" } },
         { "Katalogi na początku", { "Folders First", "Ordner zuerst", "Dossiers en premier", "Carpetas primero" } },
         { "Pokaż ukryte pliki", { "Show Hidden Files", "Versteckte Dateien anzeigen", "Afficher les fichiers cachés", "Mostrar archivos ocultos" } },
+        { "Pokazuj miniatury obrazów", { "Show Image Thumbnails", "Bildvorschauen anzeigen", "Afficher les miniatures", "Mostrar miniaturas de imagen" } },
         { "Filtruj pliki...", { "Filter Files...", "Dateien filtern...", "Filtrer les fichiers...", "Filtrar archivos..." } },
+        { "Edytuj ścieżkę", { "Edit Location", "Pfad bearbeiten", "Modifier l'emplacement", "Editar ruta" } },
         { "Odśwież zawartość", { "Refresh", "Aktualisieren", "Actualiser", "Actualizar" } },
 
         // Menu Zakładki i Pomoc
@@ -130,6 +140,8 @@ inline const std::map<std::string, Entry>& Dict()
         { "Otwórz za pomocą", { "Open With", "Öffnen mit", "Ouvrir avec", "Abrir con" } },
         { "Spakuj do archiwum...", { "Compress to Archive...", "In Archiv packen...", "Compresser...", "Comprimir en archivo..." } },
         { "Rozpakuj...", { "Extract...", "Entpacken...", "Extraire...", "Extraer..." } },
+        { "Podziel plik na części...", { "Split File...", "Datei teilen...", "Diviser le fichier...", "Dividir archivo..." } },
+        { "Scal części pliku (.001)...", { "Combine File Parts (.001)...", "Dateiteile zusammenfügen (.001)...", "Assembler les parties (.001)...", "Unir partes de archivo (.001)..." } },
         { "Nowy", { "New", "Neu", "Nouveau", "Nuevo" } },
         { "Otwórz Terminal tutaj", { "Open Terminal Here", "Terminal hier öffnen", "Ouvrir un terminal ici", "Abrir terminal aquí" } },
         { "Przywróć z Kosza", { "Restore from Trash", "Wiederherstellen", "Restaurer", "Restaurar" } },
