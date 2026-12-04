@@ -219,5 +219,43 @@ inline int ExtractArchive(const entry_ref& archiveRef, const char* destDirPath,
     return 0;
 }
 
+inline BString ListArchiveContents(const entry_ref& archiveRef)
+{
+    BPath archPath(&archiveRef);
+    if (archPath.InitCheck() != B_OK) return "";
+    BString name(archiveRef.name);
+    name.ToLower();
+    BString escArch = ShellEscape(archPath.Path());
+    BString cmd;
+
+    if (name.EndsWith(".hpkg") && HasTool("package")) {
+        cmd << "package list " << escArch << " 2>&1";
+    } else if (name.EndsWith(".zip")) {
+        if (HasTool("unzip")) cmd << "unzip -l " << escArch << " 2>&1";
+        else if (HasTool("7z")) cmd << "7z l -p'' " << escArch << " 2>&1";
+    } else if (name.EndsWith(".7z")) {
+        if (HasTool("7z")) cmd << "7z l -p'' " << escArch << " 2>&1";
+    } else if (IsArchiveFile(archiveRef.name) && HasTool("tar")) {
+        cmd << "tar -tvf " << escArch << " 2>&1";
+    }
+
+    if (cmd.Length() == 0) return "";
+    FILE* fp = popen(cmd.String(), "r");
+    if (fp == nullptr) return "";
+
+    BString out;
+    char buf[512];
+    int lines = 0;
+    while (fgets(buf, sizeof(buf), fp) != nullptr) {
+        out << buf;
+        if (++lines >= 1500) {
+            out << "\n... (wyświetlono pierwsze 1500 pozycji) ...\n";
+            break;
+        }
+    }
+    pclose(fp);
+    return out;
+}
+
 } // namespace ArchiveHelper
 #endif

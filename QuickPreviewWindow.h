@@ -19,6 +19,7 @@
 #include <View.h>
 #include <sys/stat.h>
 #include "MimeHelper.h"
+#include "ArchiveHelper.h"
 #include <algorithm>
 
 class ImagePreviewCanvas : public BView {
@@ -93,7 +94,24 @@ public:
             contentView = new ImagePreviewCanvas(bmp);
         } else {
             delete bmp;
-            // 2. Podgląd tekstowy / kodu źródłowego (do 32 KB)
+            BString lowName(fRef.name);
+            lowName.ToLower();
+            // 2. Podgląd zawartości archiwów (.zip, .7z, .tar.*, .hpkg)
+            if (!entry.IsDirectory() && (ArchiveHelper::IsArchiveFile(fRef.name) || lowName.EndsWith(".hpkg"))) {
+                BString listing = ArchiveHelper::ListArchiveContents(fRef);
+                if (listing.Length() > 0) {
+                    BTextView* tv = new BTextView("arch_preview");
+                    tv->MakeEditable(false);
+                    tv->SetStylable(false);
+                    tv->SetFontAndColor(be_fixed_font);
+                    tv->SetText(listing.String(), listing.Length());
+                    BScrollView* sv = new BScrollView("arch_scroll", tv, 0, true, true);
+                    sv->SetExplicitMinSize(BSize(560, 380));
+                    contentView = sv;
+                }
+            }
+            // 3. Podgląd tekstowy / kodu źródłowego (do 32 KB)
+            if (contentView == nullptr) {
             BFile file(path.Path(), B_READ_ONLY);
             if (file.InitCheck() == B_OK && !entry.IsDirectory() && sz > 0) {
                 size_t toRead = (size_t)std::min(sz, (off_t)32768);
@@ -115,6 +133,7 @@ public:
                     contentView = sv;
                 }
                 delete[] buf;
+            }
             }
         }
 

@@ -21,7 +21,9 @@ enum NavIconKind {
     ICON_COPY,
     ICON_PASTE,
     ICON_DUAL_PANE,
+    ICON_SYNC,
     ICON_TERMINAL,
+    ICON_SEARCH,
     ICON_BOOKMARK_ADD,
     ICON_BOOKMARKS
 };
@@ -49,6 +51,7 @@ public:
         SetExplicitMaxSize(BSize(btnW, btnH));
 
         switch (fKind) {
+
             case ICON_BACK:
                 fCustomIcon = SystemIcons::LoadFromTrackerRes("R_ResBackNav", fIconSize);
                 break;
@@ -94,6 +97,7 @@ public:
             case ICON_TERMINAL:
                 fCustomIcon = SystemIcons::LoadFromApp("application/x-vnd.Haiku-Terminal", fIconSize);
                 break;
+
             case ICON_BOOKMARK_ADD:
             case ICON_BOOKMARKS:
                 fCustomIcon = SystemIcons::LoadFromTrackerRes("R_BookmarkIcon", fIconSize);
@@ -175,6 +179,27 @@ public:
         SetPenSize(1.6f);
 
         switch (fKind) {
+            case ICON_SYNC: {
+                float s = fIconSize * 0.28f;
+                float yTop = cy - s * 0.55f, yBot = cy + s * 0.55f;
+                StrokeLine(BPoint(cx - s, yTop), BPoint(cx + s, yTop));
+                StrokeLine(BPoint(cx + s * 0.45f, yTop - s * 0.45f), BPoint(cx + s, yTop));
+                StrokeLine(BPoint(cx + s * 0.45f, yTop + s * 0.45f), BPoint(cx + s, yTop));
+                StrokeLine(BPoint(cx + s, yBot), BPoint(cx - s, yBot));
+                StrokeLine(BPoint(cx - s * 0.45f, yBot - s * 0.45f), BPoint(cx - s, yBot));
+                StrokeLine(BPoint(cx - s * 0.45f, yBot + s * 0.45f), BPoint(cx - s, yBot));
+                break;
+            }
+            case ICON_SEARCH: {
+                float r = fIconSize * 0.27f;
+                BPoint c(cx - r * 0.25f, cy - r * 0.25f);
+                SetPenSize(2.0f);
+                StrokeEllipse(c, r, r);
+                StrokeLine(BPoint(c.x + r * 0.72f, c.y + r * 0.72f),
+                           BPoint(c.x + r * 1.65f, c.y + r * 1.65f));
+                SetPenSize(1.6f);
+                break;
+            }
             case ICON_REFRESH:
                 StrokeArc(BPoint(cx, cy), 5.0f, 5.0f, 45.0f, 280.0f);
                 StrokeLine(BPoint(cx + 3.5f, cy - 3.5f), BPoint(cx + 6.5f, cy - 3.5f));

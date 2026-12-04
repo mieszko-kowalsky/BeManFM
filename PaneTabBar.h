@@ -10,8 +10,10 @@
 
 struct TabInfo {
     entry_ref dirRef;
+    BString fullPath;
     BString label;
     bool useIcons;
+    bool isTemp;
     std::vector<entry_ref> history;
     int32 historyIndex;
     BRect tabRect;
@@ -46,9 +48,11 @@ public:
         TabInfo t;
         t.dirRef = ref;
         t.useIcons = useIcons;
+        t.isTemp = false;
         t.history.push_back(ref);
         t.historyIndex = 0;
         BPath p(&ref);
+        t.fullPath = (p.InitCheck() == B_OK) ? p.Path() : "";
         const char* leaf = p.Leaf();
         t.label = (leaf != nullptr && strlen(leaf) > 0) ? leaf : "/";
         fTabs.push_back(t);
@@ -64,6 +68,7 @@ public:
         if (idx < 0 || idx >= (int32)fTabs.size()) return;
         fTabs[idx].dirRef = ref;
         BPath p(&ref);
+        if (p.InitCheck() == B_OK) fTabs[idx].fullPath = p.Path();
         const char* leaf = p.Leaf();
         fTabs[idx].label = (leaf != nullptr && strlen(leaf) > 0) ? leaf : "/";
         _RecalcRects();

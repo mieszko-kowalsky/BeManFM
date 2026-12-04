@@ -95,6 +95,7 @@ inline const std::map<std::string, Entry>& Dict()
         // Menu Widok
         { "Tryb dwupanelowy (F3)", { "Dual-Pane Mode (F3)", "Zweifenstermodus (F3)", "Mode double panneau (F3)", "Modo doble panel (F3)" } },
         { "Porównaj katalogi", { "Compare Directories", "Verzeichnisse vergleichen", "Comparer les dossiers", "Comparar directorios" } },
+        { "Synchronizuj katalogi...", { "Synchronize Directories...", "Verzeichnisse synchronisieren...", "Synchroniser les dossiers...", "Sincronizar directorios..." } },
         { "Pasek narzędzi", { "Toolbar", "Werkzeugleiste", "Barre d'outils", "Barra de herramientas" } },
         { "Domyślna zakładka boczna", { "Default Sidebar Tab", "Standard-Seitenleiste", "Onglet latéral par défaut", "Pestaña lateral predeterminada" } },
         { "Miejsca", { "Places", "Orte", "Emplacements", "Lugares" } },
@@ -106,6 +107,7 @@ inline const std::map<std::string, Entry>& Dict()
         { "Lista szczegółowa", { "Detailed List", "Detaillierte Liste", "Liste détaillée", "Lista detallada" } },
         { "Ikony", { "Icons", "Symbole", "Icônes", "Iconos" } },
         { "Widok startowy", { "Startup View", "Startansicht", "Vue au démarrage", "Vista inicial" } },
+        { "Przywracaj poprzednią sesję", { "Restore Previous Session", "Vorherige Sitzung wiederherstellen", "Restaurer la session précédente", "Restaurar sesión anterior" } },
         { "Siatka ikon (katalogi/ikony)", { "Icon Grid", "Symbolraster", "Grille d'icônes", "Cuadrícula de iconos" } },
         { "Sortuj według", { "Sort By", "Sortieren nach", "Trier par", "Ordenar por" } },
         { "Nazwa", { "Name", "Name", "Nom", "Nombre" } },

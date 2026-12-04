@@ -23,6 +23,9 @@
 #include <Path.h>
 #include <PopUpMenu.h>
 #include <Roster.h>
+#include <ColumnListView.h>
+#include <ColumnTypes.h>
+#include <fs_attr.h>
 #include <String.h>
 #include <StringView.h>
 #include <TextControl.h>
@@ -144,6 +147,145 @@ inline BString SHA256Final(SHA256Ctx& ctx) {
     return BString(hex);
 }
 } // namespace BeManHash
+
+class BfsAttrsWindow : public BWindow {
+public:
+    BfsAttrsWindow(const entry_ref& ref)
+        : BWindow(BRect(220, 160, 740, 500), "Atrybuty BFS", B_TITLED_WINDOW, B_CLOSE_ON_ESCAPE),
+          fRef(ref)
+    {
+        BString title;
+        title.SetToFormat("Atrybuty BFS: %s", fRef.name);
+        SetTitle(title.String());
+
+        fList = new BColumnListView("bfs_list", 0, B_FANCY_BORDER, true);
+        fList->SetExplicitMinSize(BSize(480, 180));
+        fList->SetSelectionMessage(new BMessage('slat'));
+        fList->AddColumn(new BStringColumn("Nazwa atrybutu", 170, 80, 400, B_TRUNCATE_END), 0);
+        fList->AddColumn(new BStringColumn("Typ", 70, 50, 150, B_ALIGN_LEFT), 1);
+        fList->AddColumn(new BStringColumn("Wartość", 230, 80, 600, B_TRUNCATE_END), 2);
+
+        fAttrName = new BTextControl("aname", "Nazwa:", "", nullptr);
+        fAttrVal = new BTextControl("aval", "Wartość (tekst):", "", nullptr);
+        BButton* setBtn = new BButton("aset", "Dodaj / Zapisz", new BMessage('svat'));
+        fDelBtn = new BButton("adel", "Usuń zaznaczony", new BMessage('dlat'));
+        fDelBtn->SetEnabled(false);
+        BButton* closeBtn = new BButton("aclose", "Zamknij", new BMessage(B_QUIT_REQUESTED));
+
+        BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
+            .SetInsets(B_USE_DEFAULT_SPACING)
+            .Add(fList, 1.0f)
+            .AddGroup(B_HORIZONTAL, B_USE_SMALL_SPACING)
+                .Add(fAttrName, 0.45f)
+                .Add(fAttrVal, 0.55f)
+                .Add(setBtn, 0.0f)
+            .End()
+            .AddGroup(B_HORIZONTAL)
+                .Add(fDelBtn)
+                .AddGlue()
+                .Add(closeBtn)
+            .End()
+        .End();
+
+        _Reload();
+    }
+
+    virtual void MessageReceived(BMessage* msg)
+    {
+        if (msg->what == 'slat') {
+            BRow* row = fList->CurrentSelection();
+            fDelBtn->SetEnabled(row != nullptr);
+            if (row != nullptr) {
+                BStringField* nf = dynamic_cast<BStringField*>(row->GetField(0));
+                BStringField* vf = dynamic_cast<BStringField*>(row->GetField(2));
+                if (nf != nullptr) fAttrName->SetText(nf->String());
+                if (vf != nullptr && strncmp(vf->String(), "<dane binarne", 13) != 0)
+                    fAttrVal->SetText(vf->String());
+            }
+        } else if (msg->what == 'svat') {
+            BString nm(fAttrName->Text()), vl(fAttrVal->Text());
+            if (nm.Length() > 0) {
+                BNode node(&fRef);
+                if (node.InitCheck() == B_OK) {
+                    node.WriteAttrString(nm.String(), &vl);
+                    _Reload();
+                }
+            }
+        } else if (msg->what == 'dlat') {
+            BRow* row = fList->CurrentSelection();
+            if (row != nullptr) {
+                BStringField* nf = dynamic_cast<BStringField*>(row->GetField(0));
+                if (nf != nullptr) {
+                    BNode node(&fRef);
+                    if (node.InitCheck() == B_OK) {
+                        node.RemoveAttr(nf->String());
+                        _Reload();
+                    }
+                }
+            }
+        } else {
+            BWindow::MessageReceived(msg);
+        }
+    }
+
+private:
+    static BString _TypeToString(type_code t)
+    {
+        if (t == B_STRING_TYPE) return "STRING";
+        if (t == B_MIME_STRING_TYPE) return "MIME";
+        if (t == B_INT32_TYPE) return "INT32";
+        if (t == B_INT64_TYPE) return "INT64";
+        if (t == B_BOOL_TYPE) return "BOOL";
+        if (t == B_FLOAT_TYPE) return "FLOAT";
+        if (t == B_DOUBLE_TYPE) return "DOUBLE";
+        char fourcc[5] = {
+            (char)((t >> 24) & 0xff), (char)((t >> 16) & 0xff),
+            (char)((t >> 8) & 0xff), (char)(t & 0xff), 0
+        };
+        for (int i = 0; i < 4; i++) if (fourcc[i] < 32 || fourcc[i] > 126) return "RAW";
+        return BString(fourcc);
+    }
+
+    void _Reload()
+    {
+        fList->Clear();
+        fDelBtn->SetEnabled(false);
+        BNode node(&fRef);
+        if (node.InitCheck() != B_OK) return;
+        char name[B_ATTR_NAME_LENGTH];
+        node.RewindAttrs();
+        while (node.GetNextAttrName(name) == B_OK) {
+            attr_info info;
+            if (node.GetAttrInfo(name, &info) != B_OK) continue;
+            BString valStr;
+            if (info.type == B_STRING_TYPE || info.type == B_MIME_STRING_TYPE) {
+                BString s;
+                if (node.ReadAttrString(name, &s) == B_OK) valStr = s;
+            } else if (info.type == B_INT32_TYPE && info.size == 4) {
+                int32 v = 0; node.ReadAttr(name, info.type, 0, &v, 4);
+                valStr.SetToFormat("%" B_PRId32, v);
+            } else if (info.type == B_INT64_TYPE && info.size == 8) {
+                int64 v = 0; node.ReadAttr(name, info.type, 0, &v, 8);
+                valStr.SetToFormat("%" B_PRId64, v);
+            } else if (info.type == B_BOOL_TYPE && info.size == 1) {
+                bool v = false; node.ReadAttr(name, info.type, 0, &v, 1);
+                valStr = v ? "true" : "false";
+            } else {
+                valStr.SetToFormat("<dane binarne: %" B_PRIdOFF " B>", info.size);
+            }
+            BRow* row = new BRow();
+            row->SetField(new BStringField(name), 0);
+            row->SetField(new BStringField(_TypeToString(info.type).String()), 1);
+            row->SetField(new BStringField(valStr.String()), 2);
+            fList->AddRow(row);
+        }
+    }
+
+    entry_ref fRef;
+    BColumnListView* fList;
+    BTextControl *fAttrName, *fAttrVal;
+    BButton* fDelBtn;
+};
 
 class BigIconView : public BView {
 public:
@@ -269,7 +411,11 @@ public:
                 .Add(chooseAppBtn)
             .End()
             .Add(fApplyGlobalMime)
-            .Add(new BStringView("", "Uprawnienia (POSIX):"))
+            .AddGroup(B_HORIZONTAL)
+                .Add(new BStringView("", "Uprawnienia (POSIX):"))
+                .AddGlue()
+                .Add(new BButton("bfs_attrs", "Atrybuty BFS...", new BMessage('bfsa')))
+            .End()
             .AddGrid(B_USE_SMALL_SPACING, 2)
                 .Add(new BStringView("", "Właściciel:"), 0, 0)
                 .Add(fUR, 1, 0).Add(fUW, 2, 0).Add(fUX, 3, 0)
@@ -307,7 +453,11 @@ public:
 
     virtual void MessageReceived(BMessage* msg)
     {
-        if (msg->what == 'chsh' && fIsFile) {
+        if (msg->what == 'bfsa') {
+            BfsAttrsWindow* bw = new BfsAttrsWindow(fRef);
+            bw->CenterIn(Frame());
+            bw->Show();
+        } else if (msg->what == 'chsh' && fIsFile) {
             fCalcHashBtn->SetEnabled(false); fMd5Control->SetText("Obliczanie..."); fSha256Control->SetText("Obliczanie...");
             struct Job { BMessenger win; BString path; };
             Job* j = new Job{ BMessenger(this), BString(BPath(&fRef).Path()) };

@@ -286,6 +286,20 @@ void FilePane::AddTab(const entry_ref& dirRef, bool switchTo)
         LoadDirectory(dirRef);
 }
 
+BString FilePane::CurrentPath() const
+{
+    return BString(fPathControl->Text());
+}
+
+void FilePane::SelectTab(int32 idx)
+{
+    if (idx >= 0 && idx < fTabBar->CountTabs()) {
+        fTabBar->SetSelection(idx);
+        SetIconView(fTabBar->TabAt(idx).useIcons);
+        LoadDirectory(fTabBar->TabAt(idx).dirRef, false);
+    }
+}
+
 void FilePane::CloseCurrentTab()
 {
     if (fTabBar->CountTabs() <= 1) return;
@@ -374,7 +388,12 @@ BBitmap* FilePane::_GetIconForEntry(const entry_ref& ref, int32 size)
 void FilePane::LoadDirectory(const char* path)
 {
     entry_ref ref;
-    if (get_ref_for_path(path, &ref) == B_OK) LoadDirectory(ref);
+    if (get_ref_for_path(path, &ref) == B_OK) {
+        LoadDirectory(ref);
+        int32 idx = fTabBar->Selection();
+        if (idx >= 0 && idx < fTabBar->CountTabs())
+            fTabBar->TabAt(idx).fullPath = path;
+    }
 }
 
 void FilePane::Reload() { LoadDirectory(fCurrentDir, false); }
@@ -655,6 +674,7 @@ void FilePane::LoadDirectory(const entry_ref& dirRef, bool recordHistory)
     BPath path(&dirRef);
     fPathControl->SetText(path.Path());
     fBreadcrumbBar->SetPath(path.Path());
+    fTargetWindow.SendMessage('svss');
 
     int32 gen = atomic_add(&fLoadGeneration, 1) + 1;
 
@@ -1059,6 +1079,12 @@ void FilePane::MessageReceived(BMessage* message)
                         fIconGrid->AddItem(it.ref, it.icon48, it.name.String(), it.isDir);
                     }
                     fIconGrid->Commit();
+                    if (fPendingSelectName.Length() > 0) {
+                        std::vector<BString> one = { fPendingSelectName };
+                        fPendingSelectName = "";
+                        SelectByNames(one);
+                        if (fFileList->CurrentSelection() != nullptr) fFileList->ScrollTo(fFileList->CurrentSelection());
+                    }
 
                     if (fActive) {
                         BMessage msg(MSG_PANE_ACTIVATED);

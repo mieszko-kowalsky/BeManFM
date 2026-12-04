@@ -71,8 +71,10 @@ enum {
     MSG_FOLDERS_FIRST   = 'flfr',
     MSG_START_LIST      = 'stls',
     MSG_START_ICONS     = 'stic',
+    MSG_RESTORE_SESSION = 'rsss',
     MSG_TOGGLE_DUAL     = 'tgdl',
     MSG_COMPARE_DIRS    = 'cmpd',
+    MSG_SYNC_DIRS       = 'sydr',
     MSG_TOGGLE_TOOLBAR  = 'tgtb',
     MSG_SB_START_PLACES = 'sbsp',
     MSG_SB_START_TREE   = 'sbst',
@@ -134,6 +136,7 @@ private:
     bool            fShowToolBar;
     bool            fShowTree;
     bool            fStartWithTree;
+    bool            fRestoreSession;
     int32           fToolBarIconSize;
     node_ref        fTrashNodeRef;
 
@@ -147,8 +150,10 @@ private:
     BMenuItem*      fSortDateItem;
     BMenuItem*      fStartListItem;
     BMenuItem*      fStartIconsItem;
+    BMenuItem*      fRestoreSessionItem;
     BMenuItem*      fDualPaneItem;
     BMenuItem*      fCompareDirsItem;
+    BMenuItem*      fSyncDirsItem;
     BMenuItem*      fToolBarItem;
     BMenuItem*      fSbStartPlacesItem;
     BMenuItem*      fSbStartTreeItem;
@@ -157,6 +162,7 @@ private:
     BMenuItem*      fTb32Item;
 
     std::vector<IconButton*> fToolBarButtons;
+    IconButton*     fSyncToolBtn;
     std::vector<entry_ref> fBookmarks;
     std::vector<entry_ref> fClipboardRefs;
     bool            fClipboardIsCut;

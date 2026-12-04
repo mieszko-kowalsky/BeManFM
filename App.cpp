@@ -14,7 +14,7 @@ App::App()
 void App::AboutRequested()
 {
     BAboutWindow* about = new BAboutWindow("BeManFM", "application/x-vnd.BeManFM");
-    about->SetVersion("1.2");
+    about->SetVersion("1.3");
     about->AddDescription("Natywny, lekki menedżer plików dla systemu Haiku (inspirowany PCManFM), "
         "oferujący tryb dwupanelowy (F3), karty, drzewo katalogów, szybkie filtrowanie "
         "oraz pełną obsługę typów MIME i atrybutów BFS.");

@@ -12,6 +12,7 @@
 #include "PropertiesWindow.h"
 #include "CustomActionsWindow.h"
 #include "SplitFileWindow.h"
+#include "DirSyncWindow.h"
 #include "IconMenuItem.h"
 #include "FileOps.h"
 #include <Alert.h>
@@ -47,7 +48,7 @@
 MainWindow::MainWindow()
     : BWindow(BRect(60, 50, 1280, 780), "BeManFM", B_TITLED_WINDOW, B_ASYNCHRONOUS_CONTROLS),
       fShowHidden(false), fShowThumbnails(true), fSortMode(SORT_BY_NAME), fSortDescending(false),
-      fFoldersFirst(true), fStartWithIcons(false), fDualPane(false), fShowToolBar(true), fShowTree(false), fStartWithTree(false), fToolBarIconSize(24), fClipboardIsCut(false), fBusyCount(0)
+      fFoldersFirst(true), fStartWithIcons(false), fDualPane(false), fShowToolBar(true), fShowTree(false), fStartWithTree(false), fRestoreSession(true), fToolBarIconSize(24), fClipboardIsCut(false), fBusyCount(0)
 {
     _LoadSettings();
     Lang::DetectSystemLanguage();
@@ -62,9 +63,53 @@ MainWindow::MainWindow()
     _ApplyOptionsToPanes();
     fLeftPane->SetIconView(fStartWithIcons);
     fRightPane->SetIconView(fStartWithIcons);
-    fLeftPane->AddTab(startDir, true);
-    fRightPane->AddTab(startDir, true);
-    _SetActivePane(fLeftPane);
+
+    bool restoredLeft = false, restoredRight = false;
+    int32 activePaneIdx = 0;
+    if (fRestoreSession) {
+        BPath sp;
+        if (find_directory(B_USER_SETTINGS_DIRECTORY, &sp) == B_OK) {
+            sp.Append("BeManFM_settings");
+            BFile sf(sp.Path(), B_READ_ONLY);
+            BMessage smsg;
+            if (sf.InitCheck() == B_OK && smsg.Unflatten(&sf) == B_OK) {
+                int32 lAct = 0, rAct = 0;
+                smsg.FindInt32("left_active", &lAct);
+                smsg.FindInt32("right_active", &rAct);
+
+                BString tabPath;
+                bool useIc = fStartWithIcons;
+                int32 addedL = 0;
+                for (int32 i = 0; smsg.FindString("left_tabs", i, &tabPath) == B_OK; i++) {
+                    if (BEntry(tabPath.String()).Exists()) {
+                        if (smsg.FindBool("left_icons", i, &useIc) != B_OK) useIc = fStartWithIcons;
+                        fLeftPane->SetIconView(useIc);
+                        fLeftPane->AddTab(tabPath.String(), true);
+                        restoredLeft = true;
+                        addedL++;
+                    }
+                }
+                if (restoredLeft) fLeftPane->SelectTab((lAct >= 0 && lAct < addedL) ? lAct : 0);
+
+                int32 addedR = 0;
+                for (int32 i = 0; smsg.FindString("right_tabs", i, &tabPath) == B_OK; i++) {
+                    if (BEntry(tabPath.String()).Exists()) {
+                        if (smsg.FindBool("right_icons", i, &useIc) != B_OK) useIc = fStartWithIcons;
+                        fRightPane->SetIconView(useIc);
+                        fRightPane->AddTab(tabPath.String(), true);
+                        restoredRight = true;
+                        addedR++;
+                    }
+                }
+                if (restoredRight) fRightPane->SelectTab((rAct >= 0 && rAct < addedR) ? rAct : 0);
+
+                smsg.FindInt32("active_pane", &activePaneIdx);
+            }
+        }
+    }
+    if (!restoredLeft) fLeftPane->AddTab(startDir, true);
+    if (!restoredRight) fRightPane->AddTab(startDir, true);
+    _SetActivePane((fDualPane && activePaneIdx == 1) ? fRightPane : fLeftPane);
 
     if (!fDualPane) fRightPane->Hide();
     if (!fShowToolBar && fToolBar != nullptr) fToolBar->Hide();
@@ -107,6 +152,7 @@ void MainWindow::_LoadSettings()
         msg.FindBool("dual_pane", &fDualPane);
         msg.FindBool("show_toolbar", &fShowToolBar);
         msg.FindBool("start_with_tree", &fStartWithTree);
+        msg.FindBool("restore_session", &fRestoreSession);
         fShowTree = fStartWithTree;
         msg.FindInt32("tb_icon_size", &fToolBarIconSize);
         BString langCode;
@@ -132,6 +178,32 @@ void MainWindow::_SaveSettings()
     msg.AddBool("show_toolbar", fShowToolBar);
     msg.AddBool("start_with_tree", fStartWithTree);
     msg.AddInt32("tb_icon_size", fToolBarIconSize);
+    msg.AddBool("restore_session", fRestoreSession);
+    if (fLeftPane != nullptr) {
+        for (int32 i = 0; i < fLeftPane->TabCount(); i++) {
+            BString pStr = fLeftPane->TabPathAt(i);
+            if (i == fLeftPane->ActiveTabIndex() && fLeftPane->CurrentPath().Length() > 0)
+                pStr = fLeftPane->CurrentPath();
+            if (pStr.Length() > 0) {
+                msg.AddString("left_tabs", pStr.String());
+                msg.AddBool("left_icons", fLeftPane->TabIconsAt(i));
+            }
+        }
+        msg.AddInt32("left_active", fLeftPane->ActiveTabIndex());
+    }
+    if (fRightPane != nullptr) {
+        for (int32 i = 0; i < fRightPane->TabCount(); i++) {
+            BString pStr = fRightPane->TabPathAt(i);
+            if (i == fRightPane->ActiveTabIndex() && fRightPane->CurrentPath().Length() > 0)
+                pStr = fRightPane->CurrentPath();
+            if (pStr.Length() > 0) {
+                msg.AddString("right_tabs", pStr.String());
+                msg.AddBool("right_icons", fRightPane->TabIconsAt(i));
+            }
+        }
+        msg.AddInt32("right_active", fRightPane->ActiveTabIndex());
+    }
+    msg.AddInt32("active_pane", (fActivePane == fRightPane) ? 1 : 0);
     msg.AddString("lang", Lang::SettingCode().String());
     msg.Flatten(&file);
 }
@@ -201,10 +273,13 @@ void MainWindow::_BuildUI()
     IconButton* tbCopy = new IconButton("tb_copy", ICON_COPY, "Kopiuj (Ctrl+C)", new BMessage(MSG_COPY), fToolBarIconSize);
     IconButton* tbPaste = new IconButton("tb_paste", ICON_PASTE, "Wklej (Ctrl+V)", new BMessage(MSG_PASTE), fToolBarIconSize);
     IconButton* tbDual = new IconButton("tb_dual", ICON_DUAL_PANE, "Tryb dwupanelowy (F3)", new BMessage(MSG_TOGGLE_DUAL), fToolBarIconSize);
+    fSyncToolBtn = new IconButton("tb_sync", ICON_SYNC, TR("Synchronizuj katalogi..."), new BMessage(MSG_SYNC_DIRS), fToolBarIconSize);
+    fSyncToolBtn->SetEnabled(fDualPane);
     IconButton* tbTerm = new IconButton("tb_term", ICON_TERMINAL, TR("Otwórz Terminal tutaj"), new BMessage(MSG_OPEN_TERMINAL), fToolBarIconSize);
+    IconButton* tbSearch = new IconButton("tb_search", ICON_SEARCH, TR("Szukaj w systemie (BFS)..."), new BMessage(MSG_BFS_QUERY), fToolBarIconSize);
     IconButton* tbBmAdd = new IconButton("tb_bm_add", ICON_BOOKMARK_ADD, "Dodaj bieżący katalog do zakładek", new BMessage(MSG_ADD_BOOKMARK), fToolBarIconSize);
     IconButton* tbBmList = new IconButton("tb_bm_list", ICON_BOOKMARKS, "Zakładki (ulubione foldery)", new BMessage(MSG_SHOW_BOOKMARKS), fToolBarIconSize);
-    fToolBarButtons = { tbHome, tbNewTab, tbNewDir, tbCut, tbCopy, tbPaste, tbDual, tbTerm, tbBmAdd, tbBmList };
+    fToolBarButtons = { tbHome, tbNewTab, tbNewDir, tbCut, tbCopy, tbPaste, tbDual, fSyncToolBtn, tbTerm, tbSearch, tbBmAdd, tbBmList };
 
     BGroupView* toolBar = new BGroupView("main_toolbar", B_VERTICAL, 0);
     toolBar->SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
@@ -223,7 +298,9 @@ void MainWindow::_BuildUI()
             .Add(tbPaste)
             .Add(new SeparatorView(B_VERTICAL))
             .Add(tbDual)
+            .Add(fSyncToolBtn)
             .Add(tbTerm)
+            .Add(tbSearch)
             .Add(new SeparatorView(B_VERTICAL))
             .Add(tbBmAdd)
             .Add(tbBmList)
@@ -345,10 +422,20 @@ void MainWindow::_SetActivePane(FilePane* pane)
 
     entry_ref dirRef = pane->CurrentDir();
     BPath path(&dirRef);
+    if (fPlacesList != nullptr) {
+        int32 sel = fPlacesList->CurrentSelection();
+        if (sel >= 0) {
+            PlaceItem* pi = dynamic_cast<PlaceItem*>(fPlacesList->ItemAt(sel));
+            if (pi == nullptr || !(pi->Ref() == dirRef))
+                fPlacesList->DeselectAll();
+        }
+    }
+
     BString title;
     title.SetToFormat("BeManFM - %s", path.Path());
     SetTitle(title.String());
     _UpdateStatusBar();
+    if (fRestoreSession && !IsHidden()) _SaveSettings();
 }
 
 void MainWindow::_SetBusy(bool busy, const char* text)
@@ -455,7 +542,7 @@ void MainWindow::_RebuildMenuBar()
     fileMenu->AddItem(new IconMenuItem(TR("Nowy folder..."), new BMessage(MSG_NEW_FOLDER),
         IconMenuItem::IconForAction(MICON_NEW_FOLDER), 'N'));
     fileMenu->AddItem(new IconMenuItem(TR("Szukaj w systemie (BFS)..."), new BMessage(MSG_BFS_QUERY),
-        SystemIcons::LoadFromTrackerRes("R_QueryDirIcon", 16), 'F', B_SHIFT_KEY));
+        IconMenuItem::IconForAction(MICON_SORT), 'F', B_SHIFT_KEY));
     fileMenu->AddItem(new IconMenuItem(TR("Właściwości..."), new BMessage(MSG_PROPERTIES),
         IconMenuItem::IconForAction(MICON_PROPERTIES), 'I'));
     fileMenu->AddSeparatorItem();
@@ -503,6 +590,10 @@ void MainWindow::_RebuildMenuBar()
         IconMenuItem::IconForAction(MICON_DUAL_PANE));
     fCompareDirsItem->SetEnabled(fDualPane);
     viewMenu->AddItem(fCompareDirsItem);
+    fSyncDirsItem = new IconMenuItem(TR("Synchronizuj katalogi..."), new BMessage(MSG_SYNC_DIRS),
+        IconMenuItem::IconForAction(MICON_DUAL_PANE));
+    fSyncDirsItem->SetEnabled(fDualPane);
+    viewMenu->AddItem(fSyncDirsItem);
 
     fToolBarItem = new IconMenuItem(TR("Pasek narzędzi"), new BMessage(MSG_TOGGLE_TOOLBAR), IconMenuItem::IconForAction(MICON_TOOLBAR));
     fToolBarItem->SetMarked(fShowToolBar);
@@ -545,6 +636,10 @@ void MainWindow::_RebuildMenuBar()
     startViewMenu->AddItem(fStartListItem);
     startViewMenu->AddItem(fStartIconsItem);
     viewMenu->AddItem(new IconMenuItem(startViewMenu, IconMenuItem::IconForAction(MICON_VIEW_ICONS)));
+    fRestoreSessionItem = new IconMenuItem(TR("Przywracaj poprzednią sesję"), new BMessage(MSG_RESTORE_SESSION),
+        IconMenuItem::IconForAction(MICON_NEW_TAB));
+    fRestoreSessionItem->SetMarked(fRestoreSession);
+    viewMenu->AddItem(fRestoreSessionItem);
     viewMenu->AddSeparatorItem();
 
     BMenu* sortMenu = new BMenu(TR("Sortuj według"));
@@ -1016,6 +1111,7 @@ void MainWindow::MessageReceived(BMessage* message)
             fActivePane->CloseCurrentTab();
             break;
         case MSG_GO_HOME: {
+            if (fActivePane->IsCurrentTabTemp()) fActivePane->CloseCurrentTab();
             BPath homePath;
             if (find_directory(B_USER_DIRECTORY, &homePath) == B_OK)
                 fActivePane->LoadDirectory(homePath.Path());
@@ -1067,9 +1163,19 @@ void MainWindow::MessageReceived(BMessage* message)
             fDualPane = !fDualPane;
             fDualPaneItem->SetMarked(fDualPane);
             if (fCompareDirsItem != nullptr) fCompareDirsItem->SetEnabled(fDualPane);
+            if (fSyncDirsItem != nullptr) fSyncDirsItem->SetEnabled(fDualPane);
+            if (fSyncToolBtn != nullptr) fSyncToolBtn->SetEnabled(fDualPane);
             if (fDualPane) { fRightPane->Show(); _SetActivePane(fActivePane); }
             else { fRightPane->Hide(); _SetActivePane(fLeftPane); }
             _SaveSettings();
+            break;
+        }
+        case MSG_SYNC_DIRS: {
+            if (fDualPane) {
+                DirSyncWindow* sw = new DirSyncWindow(fLeftPane->CurrentDir(), fRightPane->CurrentDir(), fShowHidden, BMessenger(this));
+                sw->CenterIn(Frame());
+                sw->Show();
+            }
             break;
         }
         case MSG_COMPARE_DIRS: {
@@ -1237,6 +1343,7 @@ void MainWindow::MessageReceived(BMessage* message)
                         m.AddInt32("part_id", item->PartitionId());
                         PostMessage(&m);
                     } else {
+                        if (fActivePane->IsCurrentTabTemp()) fActivePane->CloseCurrentTab();
                         fActivePane->LoadDirectory(item->Ref());
                     }
                 }
@@ -1258,6 +1365,11 @@ void MainWindow::MessageReceived(BMessage* message)
         case MSG_START_LIST:
             fStartWithIcons = false; fStartListItem->SetMarked(true); fStartIconsItem->SetMarked(false);
             fLeftPane->SetIconView(false); fRightPane->SetIconView(false); _SaveSettings(); break;
+        case MSG_RESTORE_SESSION:
+            fRestoreSession = !fRestoreSession;
+            fRestoreSessionItem->SetMarked(fRestoreSession);
+            _SaveSettings();
+            break;
         case MSG_START_ICONS:
             fStartWithIcons = true; fStartListItem->SetMarked(false); fStartIconsItem->SetMarked(true);
             fLeftPane->SetIconView(true); fRightPane->SetIconView(true); _SaveSettings(); break;
@@ -1318,7 +1430,8 @@ void MainWindow::MessageReceived(BMessage* message)
             break;
         }
         case MSG_BFS_QUERY: {
-            QuerySearchWindow* qw = new QuerySearchWindow(BMessenger(this));
+            entry_ref curD = fActivePane->CurrentDir();
+            QuerySearchWindow* qw = new QuerySearchWindow(BMessenger(this), BPath(&curD).Path());
             qw->CenterIn(Frame());
             qw->Show();
             break;
@@ -1656,6 +1769,10 @@ void MainWindow::MessageReceived(BMessage* message)
             }
             break;
         }
+        case 'svss': {
+            if (fRestoreSession && !IsHidden()) _SaveSettings();
+            break;
+        }
         case 'rfrp': {
             if (fLeftPane != nullptr) fLeftPane->Reload();
             if (fRightPane != nullptr && fDualPane) fRightPane->Reload();
@@ -1752,15 +1869,28 @@ void MainWindow::MessageReceived(BMessage* message)
 void MainWindow::OpenExternalRef(const entry_ref& ref, bool newTab)
 {
     entry_ref targetDir = ref;
+    bool selectFile = false;
     BEntry entry(&ref, true);
     if (entry.InitCheck() == B_OK && !entry.IsDirectory()) {
         BEntry parent;
-        if (entry.GetParent(&parent) == B_OK)
+        if (entry.GetParent(&parent) == B_OK) {
             parent.GetRef(&targetDir);
+            selectFile = true;
+        }
     }
 
-    if (newTab)
+    if (selectFile) {
+        if (ref.name[0] == '.' && !fShowHidden) {
+            fShowHidden = true;
+            if (fHiddenMenuItem != nullptr) fHiddenMenuItem->SetMarked(true);
+            _ApplyOptionsToPanes();
+        }
+        fActivePane->SelectAfterLoad(ref.name);
+    }
+    if (newTab) {
         fActivePane->AddTab(targetDir, true);
+        fActivePane->MarkCurrentTabTemp();
+    }
     else
         fActivePane->LoadDirectory(targetDir);
 

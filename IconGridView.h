@@ -78,11 +78,24 @@ public:
 
     void SelectByNames(const std::vector<BString>& names)
     {
-        for (auto& it : fItems) {
-            it.selected = false;
+        int32 firstIdx = -1;
+        for (int32 i = 0; i < (int32)fItems.size(); i++) {
+            fItems[i].selected = false;
             for (const auto& n : names) {
-                if (it.name == n) { it.selected = true; break; }
+                if (fItems[i].name == n) {
+                    fItems[i].selected = true;
+                    if (firstIdx < 0) firstIdx = i;
+                    break;
+                }
             }
+        }
+        if (firstIdx >= 0) {
+            fFocusIdx = firstIdx;
+            fAnchorIdx = firstIdx;
+            BRect r = _ItemRect(firstIdx, _Columns());
+            BRect vis = Bounds();
+            if (r.top < vis.top) ScrollTo(0, r.top);
+            else if (r.bottom > vis.bottom) ScrollTo(0, r.bottom - vis.Height());
         }
         Invalidate(); _NotifySelChanged();
     }

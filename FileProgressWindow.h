@@ -14,13 +14,89 @@
 #include <String.h>
 #include <StringView.h>
 #include <OS.h>
+#include <TextControl.h>
 #include "FileOps.h"
 #include <vector>
 
 enum ConflictMode {
     CONFLICT_ASK = 0,
     CONFLICT_OVERWRITE,
-    CONFLICT_SKIP
+    CONFLICT_SKIP,
+    CONFLICT_RENAME
+};
+
+class ConflictDialog : public BWindow {
+public:
+    ConflictDialog(const char* text, const char* suggestedName, bool singleItem)
+        : BWindow(BRect(240, 200, 680, 360), "Konflikt nazw", B_MODAL_WINDOW,
+                  B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS),
+          fChoice(0), fSingle(singleItem), fNameCtrl(nullptr)
+    {
+        fSem = create_sem(0, "conflict_dlg_sem");
+        BStringView* msgView = new BStringView("cmsg", text);
+
+        BButton* cancelBtn = new BButton("c_cancel", "Anuluj", new BMessage('bt00'));
+        BButton* skipBtn = new BButton("c_skip", "Pomiń", new BMessage('bt01'));
+        BButton* renBtn = new BButton("c_ren", singleItem ? "Kopiuj jako..." : "Zmień nazwy", new BMessage('bt02'));
+        BButton* ovwBtn = new BButton("c_ovw", "Nadpisz / Scal", new BMessage('bt03'));
+        SetDefaultButton(renBtn);
+
+        auto layout = BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
+            .SetInsets(B_USE_DEFAULT_SPACING)
+            .Add(msgView);
+
+        if (singleItem) {
+            fNameCtrl = new BTextControl("cname", "Nowa nazwa:", suggestedName, nullptr);
+            layout.Add(fNameCtrl);
+        }
+
+        layout.AddGroup(B_HORIZONTAL, B_USE_SMALL_SPACING)
+            .Add(cancelBtn)
+            .AddGlue()
+            .Add(skipBtn)
+            .Add(renBtn)
+            .Add(ovwBtn)
+        .End();
+    }
+
+    virtual ~ConflictDialog() { delete_sem(fSem); }
+
+    int32 Go(BString& outCustomName)
+    {
+        CenterOnScreen();
+        Show();
+        acquire_sem(fSem);
+        outCustomName = fChosenName;
+        int32 res = fChoice;
+        Lock();
+        Quit();
+        return res;
+    }
+
+    virtual bool QuitRequested()
+    {
+        fChoice = 0;
+        release_sem(fSem);
+        return false;
+    }
+
+    virtual void MessageReceived(BMessage* msg)
+    {
+        if (msg->what >= 'bt00' && msg->what <= 'bt03') {
+            fChoice = (int32)(msg->what - 'bt00');
+            if (fSingle && fNameCtrl != nullptr) fChosenName = fNameCtrl->Text();
+            release_sem(fSem);
+        } else {
+            BWindow::MessageReceived(msg);
+        }
+    }
+
+private:
+    sem_id fSem;
+    int32 fChoice;
+    bool fSingle;
+    BTextControl* fNameCtrl;
+    BString fChosenName;
 };
 
 class FileProgressWindow : public BWindow {
@@ -104,14 +180,41 @@ private:
                 existing.size(), existing[0].String());
         }
 
-        BAlert* alert = new BAlert("Konflikt nazw", msgText.String(),
-            "Anuluj", "Pomiń istniejące", "Nadpisz / Scal",
-            B_WIDTH_AS_USUAL, B_WARNING_ALERT);
-        alert->SetShortcut(0, B_ESCAPE);
-        int32 choice = alert->Go();
+        BString suggested;
+        if (existing.size() == 1) {
+            BEntry e(&destDir, existing[0].String());
+            bool isDir = (e.InitCheck() == B_OK && e.IsDirectory());
+            suggested = _MakeUniqueName(destDir, existing[0].String(), isDir);
+        }
+        ConflictDialog* dlg = new ConflictDialog(msgText.String(), suggested.String(), existing.size() == 1);
+        BString customName;
+        int32 choice = dlg->Go(customName);
         if (choice <= 0) return false;
-        fConflictMode = (choice == 1) ? CONFLICT_SKIP : CONFLICT_OVERWRITE;
+        if (choice == 1) fConflictMode = CONFLICT_SKIP;
+        else if (choice == 2) {
+            fConflictMode = CONFLICT_RENAME;
+            if (existing.size() == 1 && customName.Length() > 0)
+                fSingleRename = customName;
+        } else {
+            fConflictMode = CONFLICT_OVERWRITE;
+        }
         return true;
+    }
+
+    static BString _MakeUniqueName(BDirectory& destDir, const char* origName, bool isDir)
+    {
+        BString base(origName), ext("");
+        int32 dot = base.FindLast('.');
+        if (!isDir && dot > 0) {
+            base.Truncate(dot);
+            ext = origName + dot;
+        }
+        BString candidate;
+        int32 n = 2;
+        do {
+            candidate.SetToFormat("%s (kopia %" B_PRId32 ")%s", base.String(), n++, ext.String());
+        } while (destDir.Contains(candidate.String()));
+        return candidate;
     }
 
     off_t _CalculateSize(const entry_ref& ref)
@@ -171,7 +274,7 @@ private:
         PostMessage(&m);
     }
 
-    status_t _CopyWithProgress(const entry_ref& srcRef, const entry_ref& destDirRef)
+    status_t _CopyWithProgress(const entry_ref& srcRef, const entry_ref& destDirRef, const char* overrideName = nullptr)
     {
         if (fCancelRequested) return B_CANCELED;
         BEntry srcEntry(&srcRef, false);
@@ -181,7 +284,9 @@ private:
         if (destDir.InitCheck() != B_OK) return B_BAD_VALUE;
         if (srcEntry.IsDirectory() && FileOps::IsSameOrSubdir(srcRef, destDirRef)) return B_BAD_VALUE;
 
-        BString destName(srcRef.name);
+        BString destName((overrideName != nullptr && strlen(overrideName) > 0) ? overrideName : srcRef.name);
+        if (destDir.Contains(destName.String()) && fConflictMode == CONFLICT_RENAME)
+            destName = _MakeUniqueName(destDir, destName.String(), srcEntry.IsDirectory());
         bool exists = destDir.Contains(destName.String());
 
         if (srcEntry.IsDirectory()) {
@@ -258,23 +363,28 @@ private:
 
         for (const auto& r : fRefs) {
             if (fCancelRequested) break;
+            const char* ovr = (fConflictMode == CONFLICT_RENAME && fSingleRename.Length() > 0)
+                ? fSingleRename.String() : nullptr;
             if (fIsMove) {
                 BEntry srcEntry(&r, false);
                 BDirectory destDir(&fDestDir);
+                BString targetName(ovr != nullptr ? ovr : r.name);
+                if (destDir.Contains(targetName.String()) && fConflictMode == CONFLICT_RENAME)
+                    targetName = _MakeUniqueName(destDir, targetName.String(), srcEntry.IsDirectory());
                 if (srcEntry.InitCheck() == B_OK && destDir.InitCheck() == B_OK
-                    && !FileOps::IsSameOrSubdir(r, fDestDir) && !destDir.Contains(r.name)) {
-                    _PostProgress(r.name, true);
+                    && !FileOps::IsSameOrSubdir(r, fDestDir) && !destDir.Contains(targetName.String())) {
+                    _PostProgress(targetName.String(), true);
                     off_t itemSz = _CalculateSize(r);
-                    if (srcEntry.MoveTo(&destDir) == B_OK) {
+                    if (srcEntry.MoveTo(&destDir, targetName.String()) == B_OK) {
                         fDoneBytes += itemSz;
                         _PostProgress(nullptr, true);
                         continue;
                     }
                 }
-                if (_CopyWithProgress(r, fDestDir) == B_OK && !fCancelRequested)
+                if (_CopyWithProgress(r, fDestDir, ovr) == B_OK && !fCancelRequested)
                     FileOps::RemoveRecursive(r);
             } else {
-                _CopyWithProgress(r, fDestDir);
+                _CopyWithProgress(r, fDestDir, ovr);
             }
         }
         _PostProgress(nullptr, true);
@@ -287,6 +397,7 @@ private:
     bool fIsMove;
     volatile bool fCancelRequested;
     ConflictMode fConflictMode;
+    BString fSingleRename;
     off_t fTotalBytes;
     off_t fDoneBytes;
     bigtime_t fStartTime;
