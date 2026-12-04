@@ -114,7 +114,7 @@ private:
         double elapsed = (system_time() - startTime) / 1000000.0;
         if (elapsed < 0.25 || doneBytes <= 0) return BString("Szacowanie czasu...");
         double speed = doneBytes / elapsed;
-        int remSec = (totalBytes > doneBytes && speed > 1.0) ? (int)((totalBytes - doneBytes) / speed) : 0;
+        int remSec = (totalBytes > doneBytes && speed > 1.2) ? (int)((totalBytes - doneBytes) / speed) : 0;
         BString s;
         if (remSec >= 3600) s.SetToFormat("%.1f MB/s | Pozostało: %d:%02d:%02d", speed / 1048576.0, remSec / 3600, (remSec % 3600) / 60, remSec % 60);
         else s.SetToFormat("%.1f MB/s | Pozostało: %02d:%02d", speed / 1048576.0, remSec / 60, remSec % 60);

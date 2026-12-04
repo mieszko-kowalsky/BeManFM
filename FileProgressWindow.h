@@ -155,7 +155,7 @@ private:
         double elapsed = (fStartTime > 0) ? ((now - fStartTime) / 1000000.0) : 0.0;
         if (elapsed >= 0.35 && fDoneBytes > 0) {
             double speed = fDoneBytes / elapsed;
-            int remSec = (fTotalBytes > fDoneBytes && speed > 1.0) ? (int)((fTotalBytes - fDoneBytes) / speed) : 0;
+            int remSec = (fTotalBytes > fDoneBytes && speed > 1.2) ? (int)((fTotalBytes - fDoneBytes) / speed) : 0;
             BString etaStr;
             if (remSec >= 3600)
                 etaStr.SetToFormat("  |  %.1f MB/s  |  Pozostało: %d:%02d:%02d", speed / 1048576.0, remSec / 3600, (remSec % 3600) / 60, remSec % 60);
