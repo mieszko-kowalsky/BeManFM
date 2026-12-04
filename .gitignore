@@ -1,0 +1,16 @@
+# Katalogi kompilacji Haiku makefile-engine
+objects.*/
+pkg_build/
+
+# Zbudowane paczki i archiwa (do załączenia w GitHub Releases)
+*.hpkg
+*.tar.xz
+*.tar.gz
+*.zip
+*.7z
+
+# Pliki pośrednie i lokalny licznik rewizji
+*.o
+*.d
+*.rsrc
+.pkg_rev

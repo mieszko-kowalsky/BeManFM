@@ -1,0 +1,284 @@
+#ifndef FILEPROGRESSWINDOW_H
+#define FILEPROGRESSWINDOW_H
+
+#include <Application.h>
+#include <Window.h>
+#include <Alert.h>
+#include <Button.h>
+#include <Directory.h>
+#include <Entry.h>
+#include <File.h>
+#include <LayoutBuilder.h>
+#include <Path.h>
+#include <StatusBar.h>
+#include <String.h>
+#include <StringView.h>
+#include <OS.h>
+#include "FileOps.h"
+#include <vector>
+
+enum ConflictMode {
+    CONFLICT_ASK = 0,
+    CONFLICT_OVERWRITE,
+    CONFLICT_SKIP
+};
+
+class FileProgressWindow : public BWindow {
+public:
+    FileProgressWindow(const std::vector<entry_ref>& refs, const entry_ref& destDir, bool isMove)
+        : BWindow(BRect(220, 180, 640, 320), isMove ? "Przenoszenie plików..." : "Kopiowanie plików...",
+                  B_TITLED_WINDOW, B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS),
+          fRefs(refs), fDestDir(destDir), fIsMove(isMove), fCancelRequested(false),
+          fConflictMode(CONFLICT_ASK), fTotalBytes(0), fDoneBytes(0), fThread(-1)
+    {
+        fFileLabel = new BStringView("fp_file", "Przygotowywanie listy plików...");
+        fFileLabel->SetExplicitMinSize(BSize(380, B_SIZE_UNSET));
+        fStatusBar = new BStatusBar("fp_bar", "Postęp: ");
+        fStatusBar->SetMaxValue(100.0f);
+        fCancelBtn = new BButton("fp_cancel", "Anuluj", new BMessage('cncl'));
+
+        BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
+            .SetInsets(B_USE_DEFAULT_SPACING)
+            .Add(fFileLabel)
+            .Add(fStatusBar)
+            .AddGroup(B_HORIZONTAL).AddGlue().Add(fCancelBtn).End()
+        .End();
+
+        fThread = spawn_thread(_WorkerEntry, "bemanfm_file_worker", B_NORMAL_PRIORITY, this);
+        if (fThread >= 0) resume_thread(fThread);
+    }
+
+    virtual bool QuitRequested() { fCancelRequested = true; return false; }
+
+    virtual void MessageReceived(BMessage* msg)
+    {
+        if (msg->what == 'cncl') {
+            fCancelRequested = true;
+            fCancelBtn->SetEnabled(false);
+            fFileLabel->SetText("Anulowanie operacji...");
+        } else if (msg->what == 'prog') {
+            const char* name = nullptr;
+            float pct = 0.0f;
+            const char* trailing = nullptr;
+            if (msg->FindString("name", &name) == B_OK) {
+                BString lbl;
+                lbl.SetToFormat("%s: %s", fIsMove ? "Przenoszenie" : "Kopiowanie", name);
+                fFileLabel->SetText(lbl.String());
+            }
+            if (msg->FindFloat("pct", &pct) == B_OK && msg->FindString("trail", &trailing) == B_OK)
+                fStatusBar->Update(pct - fStatusBar->CurrentValue(), nullptr, trailing);
+        } else if (msg->what == 'done') {
+            Hide();
+            Quit();
+        } else {
+            BWindow::MessageReceived(msg);
+        }
+    }
+
+private:
+    static int32 _WorkerEntry(void* data) { ((FileProgressWindow*)data)->_RunWorker(); return 0; }
+
+    bool _CheckConflictsBeforeStart()
+    {
+        BDirectory destDir(&fDestDir);
+        if (destDir.InitCheck() != B_OK) return false;
+
+        std::vector<BString> existing;
+        for (const auto& r : fRefs) {
+            if (destDir.Contains(r.name)) existing.push_back(BString(r.name));
+        }
+        if (existing.empty()) {
+            fConflictMode = CONFLICT_OVERWRITE;
+            return true;
+        }
+
+        BString msgText;
+        if (existing.size() == 1) {
+            BEntry e(&destDir, existing[0].String());
+            bool isDir = (e.InitCheck() == B_OK && e.IsDirectory());
+            msgText.SetToFormat("%s „%s” już istnieje w katalogu docelowym.\nCzy chcesz %s?",
+                isDir ? "Katalog" : "Plik", existing[0].String(),
+                isDir ? "scalić katalogi i nadpisać pliki" : "nadpisać istniejący plik");
+        } else {
+            msgText.SetToFormat("W katalogu docelowym istnieje już %zu elementów o takich samych nazwach (np. „%s”).\nCo zrobić?",
+                existing.size(), existing[0].String());
+        }
+
+        BAlert* alert = new BAlert("Konflikt nazw", msgText.String(),
+            "Anuluj", "Pomiń istniejące", "Nadpisz / Scal",
+            B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+        alert->SetShortcut(0, B_ESCAPE);
+        int32 choice = alert->Go();
+        if (choice <= 0) return false;
+        fConflictMode = (choice == 1) ? CONFLICT_SKIP : CONFLICT_OVERWRITE;
+        return true;
+    }
+
+    off_t _CalculateSize(const entry_ref& ref)
+    {
+        if (fCancelRequested) return 0;
+        BEntry entry(&ref, false);
+        if (entry.InitCheck() != B_OK) return 0;
+        if (entry.IsDirectory()) {
+            off_t sum = 0;
+            BDirectory dir(&entry);
+            BEntry child;
+            while (!fCancelRequested && dir.GetNextEntry(&child) == B_OK) {
+                entry_ref cRef;
+                if (child.GetRef(&cRef) == B_OK) sum += _CalculateSize(cRef);
+            }
+            return sum;
+        }
+        off_t sz = 0;
+        entry.GetSize(&sz);
+        return sz > 0 ? sz : 1;
+    }
+
+    void _PostProgress(const char* currentName, bool force = false)
+    {
+        static bigtime_t sLastUpdate = 0;
+        bigtime_t now = system_time();
+        if (!force && (now - sLastUpdate) < 50000) return;
+        sLastUpdate = now;
+
+        float pct = fTotalBytes > 0 ? (float)((double)fDoneBytes * 100.0 / (double)fTotalBytes) : 100.0f;
+        if (pct > 100.0f) pct = 100.0f;
+
+        BString trail;
+        if (fTotalBytes >= 1024LL * 1024 * 1024)
+            trail.SetToFormat("%.2f / %.2f GB", fDoneBytes / (1024.0 * 1024.0 * 1024.0), fTotalBytes / (1024.0 * 1024.0 * 1024.0));
+        else if (fTotalBytes >= 1024 * 1024)
+            trail.SetToFormat("%.1f / %.1f MB", fDoneBytes / (1024.0 * 1024.0), fTotalBytes / (1024.0 * 1024.0));
+        else
+            trail.SetToFormat("%.1f / %.1f KB", fDoneBytes / 1024.0, fTotalBytes / 1024.0);
+
+        BMessage m('prog');
+        if (currentName != nullptr) m.AddString("name", currentName);
+        m.AddFloat("pct", pct);
+        m.AddString("trail", trail.String());
+        PostMessage(&m);
+    }
+
+    status_t _CopyWithProgress(const entry_ref& srcRef, const entry_ref& destDirRef)
+    {
+        if (fCancelRequested) return B_CANCELED;
+        BEntry srcEntry(&srcRef, false);
+        if (srcEntry.InitCheck() != B_OK) return B_ENTRY_NOT_FOUND;
+
+        BDirectory destDir(&destDirRef);
+        if (destDir.InitCheck() != B_OK) return B_BAD_VALUE;
+        if (srcEntry.IsDirectory() && FileOps::IsSameOrSubdir(srcRef, destDirRef)) return B_BAD_VALUE;
+
+        BString destName(srcRef.name);
+        bool exists = destDir.Contains(destName.String());
+
+        if (srcEntry.IsDirectory()) {
+            BDirectory targetSubDir;
+            if (exists) {
+                BEntry existingEntry(&destDir, destName.String());
+                if (existingEntry.IsDirectory()) targetSubDir.SetTo(&existingEntry);
+                else if (fConflictMode == CONFLICT_SKIP) return B_OK;
+                else { existingEntry.Remove(); destDir.CreateDirectory(destName.String(), &targetSubDir); }
+            } else {
+                status_t err = destDir.CreateDirectory(destName.String(), &targetSubDir);
+                if (err != B_OK) return err;
+                BNode sNode(&srcEntry);
+                FileOps::CopyAttributes(sNode, targetSubDir);
+            }
+
+            entry_ref newDirRef;
+            BEntry newDirEntry(&destDir, destName.String());
+            newDirEntry.GetRef(&newDirRef);
+
+            BDirectory srcDir(&srcEntry);
+            BEntry child;
+            while (!fCancelRequested && srcDir.GetNextEntry(&child) == B_OK) {
+                entry_ref childRef;
+                if (child.GetRef(&childRef) == B_OK) _CopyWithProgress(childRef, newDirRef);
+            }
+            return fCancelRequested ? B_CANCELED : B_OK;
+        } else {
+            if (exists && fConflictMode == CONFLICT_SKIP) {
+                off_t sz = 0; srcEntry.GetSize(&sz);
+                fDoneBytes += (sz > 0 ? sz : 1);
+                _PostProgress(nullptr, false);
+                return B_OK;
+            }
+
+            _PostProgress(srcRef.name, true);
+            BFile srcFile(&srcEntry, B_READ_ONLY);
+            if (srcFile.InitCheck() != B_OK) return srcFile.InitCheck();
+
+            BString tmpName;
+            tmpName.SetToFormat(".bemanfm_cp_%d_%s", (int)rand(), destName.String());
+            BFile dstFile(&destDir, tmpName.String(), B_WRITE_ONLY | B_CREATE_FILE | B_ERASE_FILE);
+            if (dstFile.InitCheck() != B_OK) return dstFile.InitCheck();
+
+            const size_t kBufSize = 131072;
+            char* buf = new char[kBufSize];
+            ssize_t bytesRead = 0;
+            while (!fCancelRequested && (bytesRead = srcFile.Read(buf, kBufSize)) > 0) {
+                dstFile.Write(buf, bytesRead);
+                fDoneBytes += bytesRead;
+                _PostProgress(nullptr, false);
+            }
+            delete[] buf;
+
+            if (fCancelRequested) {
+                dstFile.Unset();
+                BEntry tmpEntry(&destDir, tmpName.String());
+                tmpEntry.Remove();
+                return B_CANCELED;
+            }
+
+            FileOps::CopyAttributes(srcFile, dstFile);
+            dstFile.Unset();
+            BEntry tmpEntry(&destDir, tmpName.String());
+            return tmpEntry.Rename(destName.String(), true);
+        }
+    }
+
+    void _RunWorker()
+    {
+        if (!_CheckConflictsBeforeStart()) { PostMessage('done'); return; }
+        for (const auto& r : fRefs) fTotalBytes += _CalculateSize(r);
+
+        for (const auto& r : fRefs) {
+            if (fCancelRequested) break;
+            if (fIsMove) {
+                BEntry srcEntry(&r, false);
+                BDirectory destDir(&fDestDir);
+                if (srcEntry.InitCheck() == B_OK && destDir.InitCheck() == B_OK
+                    && !FileOps::IsSameOrSubdir(r, fDestDir) && !destDir.Contains(r.name)) {
+                    _PostProgress(r.name, true);
+                    off_t itemSz = _CalculateSize(r);
+                    if (srcEntry.MoveTo(&destDir) == B_OK) {
+                        fDoneBytes += itemSz;
+                        _PostProgress(nullptr, true);
+                        continue;
+                    }
+                }
+                if (_CopyWithProgress(r, fDestDir) == B_OK && !fCancelRequested)
+                    FileOps::RemoveRecursive(r);
+            } else {
+                _CopyWithProgress(r, fDestDir);
+            }
+        }
+        _PostProgress(nullptr, true);
+        be_app->PostMessage('rfrp');
+        PostMessage('done');
+    }
+
+    std::vector<entry_ref> fRefs;
+    entry_ref fDestDir;
+    bool fIsMove;
+    volatile bool fCancelRequested;
+    ConflictMode fConflictMode;
+    off_t fTotalBytes;
+    off_t fDoneBytes;
+    thread_id fThread;
+    BStringView* fFileLabel;
+    BStatusBar* fStatusBar;
+    BButton* fCancelBtn;
+};
+#endif
