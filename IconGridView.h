@@ -26,7 +26,7 @@ public:
         : BView(name, B_WILL_DRAW | B_FRAME_EVENTS | B_FULL_UPDATE_ON_RESIZE | B_NAVIGABLE),
           fSelWhat(selMsg),
           fInvokeMsg(invokeMsg), fContextMsg(contextMsg), fSelMsg('psel'), fMidClickMsg('pmid'),
-          fCellW(96), fCellH(84), fFocusIdx(-1), fAnchorIdx(-1), fLastClickIdx(-1), fLastClickTime(0),
+          fCellW(140), fCellH(100), fFocusIdx(-1), fAnchorIdx(-1), fLastClickIdx(-1), fLastClickTime(0),
           fMouseDown(false), fRubberBanding(false), fDragging(false), fClickedItemIdx(-1), fHoverIdx(-1)
     {
         SetViewColor(ui_color(B_DOCUMENT_BACKGROUND_COLOR));
@@ -151,12 +151,17 @@ public:
                 SetDrawingMode(B_OP_COPY);
             }
 
-            BString label(item.name);
-            TruncateString(&label, B_TRUNCATE_MIDDLE, fCellW - 8);
-            float tx = cell.left + (fCellW - StringWidth(label.String())) / 2.0f;
-            float ty = cell.top + 58 + fh.ascent;
+            BString line1, line2;
+            _WrapTwoLines(item.name, fCellW - 10.0f, line1, line2);
+            float lineH = ceilf(fh.ascent + fh.descent + fh.leading);
+            float ty1 = cell.top + 58.0f + fh.ascent;
             SetHighColor(item.selected ? ui_color(B_LIST_SELECTED_ITEM_TEXT_COLOR) : ui_color(B_DOCUMENT_TEXT_COLOR));
-            DrawString(label.String(), BPoint(tx, ty));
+            float tx1 = cell.left + (fCellW - StringWidth(line1.String())) / 2.0f;
+            DrawString(line1.String(), BPoint(tx1, ty1));
+            if (line2.Length() > 0) {
+                float tx2 = cell.left + (fCellW - StringWidth(line2.String())) / 2.0f;
+                DrawString(line2.String(), BPoint(tx2, ty1 + lineH));
+            }
         }
 
         if (fRubberBanding) {
@@ -294,10 +299,15 @@ public:
             int32 hover = (transit == B_EXITED_VIEW) ? -1 : _IndexAt(where);
             if (hover != fHoverIdx) {
                 fHoverIdx = hover;
-                if (hover >= 0 && StringWidth(fItems[hover].name.String()) > fCellW - 8)
-                    SetToolTip(fItems[hover].name.String());
-                else
+                if (hover >= 0) {
+                    BString l1, l2;
+                    if (_WrapTwoLines(fItems[hover].name, fCellW - 10.0f, l1, l2))
+                        SetToolTip(fItems[hover].name.String());
+                    else
+                        SetToolTip((const char*)NULL);
+                } else {
                     SetToolTip((const char*)NULL);
+                }
             }
             return;
         }
@@ -338,6 +348,44 @@ public:
 
 private:
     uint32 fSelWhat;
+    bool _WrapTwoLines(const BString& text, float maxW, BString& out1, BString& out2) const
+    {
+        out2 = "";
+        if (StringWidth(text.String()) <= maxW) {
+            out1 = text;
+            return false;
+        }
+        int32 byteLen = text.Length();
+        int32 fitBytes = 0;
+        int32 lastBreak = -1;
+        int32 i = 0;
+        while (i < byteLen) {
+            int32 next = i + 1;
+            while (next < byteLen && ((unsigned char)text[next] & 0xC0) == 0x80) next++;
+            BString prefix;
+            text.CopyInto(prefix, 0, next);
+            if (StringWidth(prefix.String()) > maxW) break;
+            fitBytes = next;
+            char ch = text[i];
+            if (ch == ' ' || ch == '-' || ch == '_' || ch == '.') lastBreak = next;
+            i = next;
+        }
+        if (fitBytes <= 0) fitBytes = 1;
+        int32 splitAt = (lastBreak > fitBytes / 2) ? lastBreak : fitBytes;
+        text.CopyInto(out1, 0, splitAt);
+        while (out1.EndsWith(" ")) out1.Truncate(out1.Length() - 1);
+
+        int32 restStart = splitAt;
+        while (restStart < byteLen && text[restStart] == ' ') restStart++;
+        if (restStart < byteLen) {
+            text.CopyInto(out2, restStart, byteLen - restStart);
+            if (StringWidth(out2.String()) > maxW) {
+                TruncateString(&out2, B_TRUNCATE_END, maxW);
+                return true;
+            }
+        }
+        return false;
+    }
     void _EnsureVisible(int32 idx)
     {
         BScrollBar* vsb = ScrollBar(B_VERTICAL);
