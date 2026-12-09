@@ -138,6 +138,7 @@ private:
     bool            fStartWithTree;
     bool            fRestoreSession;
     int32           fToolBarIconSize;
+    int32           fGridIconSize;
     node_ref        fTrashNodeRef;
 
     BMenuItem*      fHiddenMenuItem;

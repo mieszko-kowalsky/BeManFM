@@ -4,6 +4,7 @@
 #include <View.h>
 #include <Bitmap.h>
 #include <Entry.h>
+#include <NodeInfo.h>
 #include <Message.h>
 #include <ScrollBar.h>
 #include <String.h>
@@ -26,7 +27,7 @@ public:
         : BView(name, B_WILL_DRAW | B_FRAME_EVENTS | B_FULL_UPDATE_ON_RESIZE | B_NAVIGABLE),
           fSelWhat(selMsg),
           fInvokeMsg(invokeMsg), fContextMsg(contextMsg), fSelMsg('psel'), fMidClickMsg('pmid'),
-          fCellW(140), fCellH(100), fFocusIdx(-1), fAnchorIdx(-1), fLastClickIdx(-1), fLastClickTime(0),
+          fIconSize(48), fCellW(140), fCellH(100), fFocusIdx(-1), fAnchorIdx(-1), fLastClickIdx(-1), fLastClickTime(0),
           fMouseDown(false), fRubberBanding(false), fDragging(false), fClickedItemIdx(-1), fHoverIdx(-1)
     {
         SetViewColor(ui_color(B_DOCUMENT_BACKGROUND_COLOR));
@@ -147,14 +148,16 @@ public:
             if (item.icon != nullptr) {
                 SetDrawingMode(B_OP_ALPHA);
                 SetBlendingMode(B_PIXEL_ALPHA, B_ALPHA_OVERLAY);
-                DrawBitmap(item.icon, BPoint(cell.left + (fCellW - 48) / 2.0f, cell.top + 6));
+                BRect dst(0, 0, fIconSize - 1, fIconSize - 1);
+                dst.OffsetTo(cell.left + (fCellW - fIconSize) / 2.0f, cell.top + 6);
+                DrawBitmap(item.icon, item.icon->Bounds(), dst, B_FILTER_BITMAP_BILINEAR);
                 SetDrawingMode(B_OP_COPY);
             }
 
             BString line1, line2;
             _WrapTwoLines(item.name, fCellW - 10.0f, line1, line2);
             float lineH = ceilf(fh.ascent + fh.descent + fh.leading);
-            float ty1 = cell.top + 58.0f + fh.ascent;
+            float ty1 = cell.top + fIconSize + 10.0f + fh.ascent;
             SetHighColor(item.selected ? ui_color(B_LIST_SELECTED_ITEM_TEXT_COLOR) : ui_color(B_DOCUMENT_TEXT_COLOR));
             float tx1 = cell.left + (fCellW - StringWidth(line1.String())) / 2.0f;
             DrawString(line1.String(), BPoint(tx1, ty1));
@@ -190,6 +193,49 @@ public:
                 p = p->Parent();
             }
         }
+    }
+
+    int32 IconSize() const { return fIconSize; }
+
+    void SetIconScale(int32 newSize, bool notify = true)
+    {
+        newSize = std::max((int32)24, std::min((int32)128, newSize));
+        if (newSize == fIconSize) return;
+        fIconSize = newSize;
+        fCellW = fIconSize + 92.0f;
+        fCellH = fIconSize + 52.0f;
+        for (auto& item : fItems) {
+            BBitmap* fresh = new BBitmap(BRect(0, 0, fIconSize - 1, fIconSize - 1), B_RGBA32);
+            if (BNodeInfo::GetTrackerIcon(&item.ref, fresh, (icon_size)fIconSize) == B_OK) {
+                delete item.icon;
+                item.icon = fresh;
+            } else {
+                delete fresh;
+            }
+            item.thumbRequested = false;
+        }
+        _UpdateScrollBars();
+        Invalidate();
+        if (notify && Window() != nullptr) {
+            BMessage sm('grsz');
+            sm.AddInt32("size", fIconSize);
+            Window()->PostMessage(&sm);
+        }
+    }
+
+    virtual void MessageReceived(BMessage* msg)
+    {
+        if (msg->what == B_MOUSE_WHEEL_CHANGED) {
+            int32 mods = modifiers();
+            if (mods & (B_COMMAND_KEY | B_CONTROL_KEY)) {
+                float dy = 0.0f;
+                if (msg->FindFloat("be:wheel_delta_y", &dy) == B_OK && dy != 0.0f) {
+                    SetIconScale(fIconSize + (dy < 0 ? 8 : -8));
+                    return;
+                }
+            }
+        }
+        BView::MessageReceived(msg);
     }
 
     virtual void KeyDown(const char* bytes, int32 numBytes)
@@ -433,6 +479,7 @@ private:
     }
 
     uint32 fInvokeMsg, fContextMsg, fSelMsg, fMidClickMsg;
+    int32 fIconSize;
     float fCellW, fCellH;
     int32 fFocusIdx, fAnchorIdx, fLastClickIdx;
     bigtime_t fLastClickTime;

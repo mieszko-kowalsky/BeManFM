@@ -7,6 +7,7 @@
 #include "FileProgressWindow.h"
 #include "SystemIcons.h"
 #include "MimeHelper.h"
+#include "Lang.h"
 #include <Bitmap.h>
 #include <Box.h>
 #include <Button.h>
@@ -160,10 +161,10 @@ FilePane::FilePane(const char* name, BMessenger targetWindow)
     fCurrentNodeRef.device = -1;
     fCurrentNodeRef.node = -1;
 
-    fBackButton = new IconButton("back", ICON_BACK, "Wstecz (Alt+Strzałka w lewo)", new BMessage(MSG_PANE_BACK));
-    fForwardButton = new IconButton("fwd", ICON_FORWARD, "Dalej (Alt+Strzałka w prawo)", new BMessage(MSG_PANE_FORWARD));
-    fUpButton = new IconButton("up", ICON_UP, "Katalog nadrzędny (Backspace)", new BMessage(MSG_PANE_UP));
-    fRefreshButton = new IconButton("refresh", ICON_REFRESH, "Odśwież zawartość panelu (Ctrl+R)", new BMessage('rfrp'));
+    fBackButton = new IconButton("back", ICON_BACK, TR("Wstecz (Alt+Strzałka w lewo)"), new BMessage(MSG_PANE_BACK));
+    fForwardButton = new IconButton("fwd", ICON_FORWARD, TR("Dalej (Alt+Strzałka w prawo)"), new BMessage(MSG_PANE_FORWARD));
+    fUpButton = new IconButton("up", ICON_UP, TR("Katalog nadrzędny (Backspace)"), new BMessage(MSG_PANE_UP));
+    fRefreshButton = new IconButton("refresh", ICON_REFRESH, TR("Odśwież zawartość panelu (Ctrl+R)"), new BMessage('rfrp'));
     fBreadcrumbBar = new BreadcrumbBar("breadcrumbs", BMessenger(this));
     fPathControl = new BTextControl("path", nullptr, "", new BMessage(MSG_PANE_PATH));
     BView* pathHost = new BView("path_host", 0);
@@ -173,9 +174,9 @@ FilePane::FilePane(const char* name, BMessenger targetWindow)
     fPathCards->AddView(fPathControl);
     fPathCards->SetVisibleItem((int32)0);
 
-    fListBtn = new IconButton("list", ICON_VIEW_LIST, "Lista szczegółowa (Alt+1)", new BMessage(MSG_PANE_VIEW_LIST));
-    fIconBtn = new IconButton("icons", ICON_VIEW_ICONS, "Siatka ikon (Alt+2)", new BMessage(MSG_PANE_VIEW_ICONS));
-    fSortBtn = new IconButton("sort", ICON_SORT, "Sortowanie zawartości panelu", new BMessage(MSG_PANE_SORT_MENU));
+    fListBtn = new IconButton("list", ICON_VIEW_LIST, TR("Lista szczegółowa (Alt+1)"), new BMessage(MSG_PANE_VIEW_LIST));
+    fIconBtn = new IconButton("icons", ICON_VIEW_ICONS, TR("Siatka ikon (Alt+2)"), new BMessage(MSG_PANE_VIEW_ICONS));
+    fSortBtn = new IconButton("sort", ICON_SORT, TR("Sortowanie zawartości panelu"), new BMessage(MSG_PANE_SORT_MENU));
 
     fBackButton->SetEnabled(false);
     fForwardButton->SetEnabled(false);
@@ -332,6 +333,17 @@ void FilePane::SetViewOptions(bool showHidden, SortMode sortMode, bool desc, boo
     Reload();
 }
 
+void FilePane::RefreshToolTips()
+{
+    if (fBackButton) fBackButton->SetToolTip(TR("Wstecz (Alt+Strzałka w lewo)"));
+    if (fForwardButton) fForwardButton->SetToolTip(TR("Dalej (Alt+Strzałka w prawo)"));
+    if (fUpButton) fUpButton->SetToolTip(TR("Katalog nadrzędny (Backspace)"));
+    if (fRefreshButton) fRefreshButton->SetToolTip(TR("Odśwież zawartość panelu (Ctrl+R)"));
+    if (fListBtn) fListBtn->SetToolTip(TR("Lista szczegółowa (Alt+1)"));
+    if (fIconBtn) fIconBtn->SetToolTip(TR("Siatka ikon (Alt+2)"));
+    if (fSortBtn) fSortBtn->SetToolTip(TR("Sortowanie zawartości panelu"));
+}
+
 void FilePane::SetShowThumbnails(bool showThumbs)
 {
     if (fShowThumbnails != showThumbs) {
@@ -443,7 +455,7 @@ static bool _IsImageExt(const char* name)
         || strcasecmp(dot, ".gif") == 0 || strcasecmp(dot, ".bmp") == 0;
 }
 
-static BBitmap* _CreateThumbnail48(const char* path)
+static BBitmap* _CreateThumbnail(const char* path, int32 targetSize)
 {
     BBitmap* src = nullptr;
     if (sTranslatorLock.Lock()) {
@@ -459,14 +471,15 @@ static BBitmap* _CreateThumbnail48(const char* path)
     int32 sh = (int32)sb.Height() + 1;
     if (sw <= 0 || sh <= 0) { delete src; return nullptr; }
 
-    float scale = std::min(46.0f / sw, 46.0f / sh);
+    float maxDim = (float)(targetSize - 2);
+    float scale = std::min(maxDim / sw, maxDim / sh);
     if (scale > 1.0f) scale = 1.0f;
     int32 dw = std::max(1, (int32)(sw * scale));
     int32 dh = std::max(1, (int32)(sh * scale));
-    int32 ox = (48 - dw) / 2;
-    int32 oy = (48 - dh) / 2;
+    int32 ox = (targetSize - dw) / 2;
+    int32 oy = (targetSize - dh) / 2;
 
-    BBitmap* thumb = new BBitmap(BRect(0, 0, 47, 47), B_RGBA32);
+    BBitmap* thumb = new BBitmap(BRect(0, 0, targetSize - 1, targetSize - 1), B_RGBA32);
     memset(thumb->Bits(), 0, thumb->BitsLength());
 
     const uint8_t* srcBits = (const uint8_t*)src->Bits();
@@ -490,7 +503,7 @@ static BBitmap* _CreateThumbnail48(const char* path)
     return thumb;
 }
 
-struct ThumbTask { int32 index; BString path; };
+struct ThumbTask { int32 index; BString path; int32 iconSize; };
 static std::map<BString, BBitmap*> sThumbCache;
 static BLocker sThumbCacheLock("bemanfm_thumb_cache");
 
@@ -1004,12 +1017,12 @@ void FilePane::MessageReceived(BMessage* message)
                 if (stat(fp.Path(), &st) != 0 || st.st_size <= 0 || st.st_size > 12 * 1024 * 1024) continue;
 
                 BString key;
-                key.SetToFormat("%s|%lld|%ld", fp.Path(), (long long)st.st_size, (long)st.st_mtime);
+                key.SetToFormat("%s|%lld|%ld|%d", fp.Path(), (long long)st.st_size, (long)st.st_mtime, (int)fIconGrid->IconSize());
                 BBitmap* cached = _GetCachedThumb(key);
                 if (cached != nullptr) {
                     fIconGrid->UpdateItemIcon(idx, cached);
                 } else {
-                    tasks.push_back({ idx, BString(fp.Path()) });
+                    tasks.push_back({ idx, BString(fp.Path()), fIconGrid->IconSize() });
                 }
             }
             if (!tasks.empty()) {
@@ -1021,10 +1034,10 @@ void FilePane::MessageReceived(BMessage* message)
                         struct stat st;
                         if (stat(t.path.String(), &st) != 0) continue;
                         BString key;
-                        key.SetToFormat("%s|%lld|%ld", t.path.String(), (long long)st.st_size, (long)st.st_mtime);
+                        key.SetToFormat("%s|%lld|%ld|%d", t.path.String(), (long long)st.st_size, (long)st.st_mtime, (int)t.iconSize);
                         BBitmap* bmp = _GetCachedThumb(key);
                         if (bmp == nullptr) {
-                            bmp = _CreateThumbnail48(t.path.String());
+                            bmp = _CreateThumbnail(t.path.String(), t.iconSize);
                             if (bmp != nullptr) _PutCachedThumb(key, bmp);
                         }
                         if (bmp != nullptr) {

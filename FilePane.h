@@ -112,6 +112,9 @@ public:
 
     void            SetViewOptions(bool showHidden, SortMode sortMode, bool desc, bool foldersFirst);
     void            SetShowThumbnails(bool showThumbs);
+    int32           GridIconSize() const { return fIconGrid->IconSize(); }
+    void            SetGridIconSize(int32 sz) { fIconGrid->SetIconScale(sz, false); }
+    void            RefreshToolTips();
 
     entry_ref       CurrentDir() const { return fCurrentDir; }
     BString         StatusText() const;

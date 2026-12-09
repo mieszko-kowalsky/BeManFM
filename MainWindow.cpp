@@ -48,7 +48,7 @@
 MainWindow::MainWindow()
     : BWindow(BRect(60, 50, 1280, 780), "BeManFM", B_TITLED_WINDOW, B_ASYNCHRONOUS_CONTROLS),
       fShowHidden(false), fShowThumbnails(true), fSortMode(SORT_BY_NAME), fSortDescending(false),
-      fFoldersFirst(true), fStartWithIcons(false), fDualPane(false), fShowToolBar(true), fShowTree(false), fStartWithTree(false), fRestoreSession(true), fToolBarIconSize(24), fClipboardIsCut(false), fBusyCount(0)
+      fFoldersFirst(true), fStartWithIcons(false), fDualPane(false), fShowToolBar(true), fShowTree(false), fStartWithTree(false), fRestoreSession(true), fToolBarIconSize(24), fGridIconSize(48), fClipboardIsCut(false), fBusyCount(0)
 {
     _LoadSettings();
     Lang::DetectSystemLanguage();
@@ -155,6 +155,7 @@ void MainWindow::_LoadSettings()
         msg.FindBool("restore_session", &fRestoreSession);
         fShowTree = fStartWithTree;
         msg.FindInt32("tb_icon_size", &fToolBarIconSize);
+        if (msg.FindInt32("grid_icon_size", &fGridIconSize) != B_OK) fGridIconSize = 48;
         BString langCode;
         if (msg.FindString("lang", &langCode) == B_OK) Lang::SetLanguage(langCode.String());
     }
@@ -178,6 +179,7 @@ void MainWindow::_SaveSettings()
     msg.AddBool("show_toolbar", fShowToolBar);
     msg.AddBool("start_with_tree", fStartWithTree);
     msg.AddInt32("tb_icon_size", fToolBarIconSize);
+    msg.AddInt32("grid_icon_size", fGridIconSize);
     msg.AddBool("restore_session", fRestoreSession);
     if (fLeftPane != nullptr) {
         for (int32 i = 0; i < fLeftPane->TabCount(); i++) {
@@ -266,19 +268,19 @@ void MainWindow::_BuildUI()
         .Add(fStatusRight)
     .End();
 
-    IconButton* tbHome = new IconButton("tb_home", ICON_HOME, "Katalog domowy (/boot/home)", new BMessage(MSG_GO_HOME), fToolBarIconSize);
-    IconButton* tbNewTab = new IconButton("tb_tab", ICON_NEW_TAB, "Nowa karta (Ctrl+T)", new BMessage(MSG_NEW_TAB), fToolBarIconSize);
-    IconButton* tbNewDir = new IconButton("tb_dir", ICON_NEW_FOLDER, "Nowy folder (F7)", new BMessage(MSG_NEW_FOLDER), fToolBarIconSize);
-    IconButton* tbCut = new IconButton("tb_cut", ICON_CUT, "Wytnij (Ctrl+X)", new BMessage(MSG_CUT), fToolBarIconSize);
-    IconButton* tbCopy = new IconButton("tb_copy", ICON_COPY, "Kopiuj (Ctrl+C)", new BMessage(MSG_COPY), fToolBarIconSize);
-    IconButton* tbPaste = new IconButton("tb_paste", ICON_PASTE, "Wklej (Ctrl+V)", new BMessage(MSG_PASTE), fToolBarIconSize);
-    IconButton* tbDual = new IconButton("tb_dual", ICON_DUAL_PANE, "Tryb dwupanelowy (F3)", new BMessage(MSG_TOGGLE_DUAL), fToolBarIconSize);
+    IconButton* tbHome = new IconButton("tb_home", ICON_HOME, TR("Katalog domowy (/boot/home)"), new BMessage(MSG_GO_HOME), fToolBarIconSize);
+    IconButton* tbNewTab = new IconButton("tb_tab", ICON_NEW_TAB, TR("Nowa karta (Ctrl+T)"), new BMessage(MSG_NEW_TAB), fToolBarIconSize);
+    IconButton* tbNewDir = new IconButton("tb_dir", ICON_NEW_FOLDER, TR("Nowy folder (F7)"), new BMessage(MSG_NEW_FOLDER), fToolBarIconSize);
+    IconButton* tbCut = new IconButton("tb_cut", ICON_CUT, TR("Wytnij (Ctrl+X)"), new BMessage(MSG_CUT), fToolBarIconSize);
+    IconButton* tbCopy = new IconButton("tb_copy", ICON_COPY, TR("Kopiuj (Ctrl+C)"), new BMessage(MSG_COPY), fToolBarIconSize);
+    IconButton* tbPaste = new IconButton("tb_paste", ICON_PASTE, TR("Wklej (Ctrl+V)"), new BMessage(MSG_PASTE), fToolBarIconSize);
+    IconButton* tbDual = new IconButton("tb_dual", ICON_DUAL_PANE, TR("Tryb dwupanelowy (F3)"), new BMessage(MSG_TOGGLE_DUAL), fToolBarIconSize);
     fSyncToolBtn = new IconButton("tb_sync", ICON_SYNC, TR("Synchronizuj katalogi..."), new BMessage(MSG_SYNC_DIRS), fToolBarIconSize);
     fSyncToolBtn->SetEnabled(fDualPane);
     IconButton* tbTerm = new IconButton("tb_term", ICON_TERMINAL, TR("Otwórz Terminal tutaj"), new BMessage(MSG_OPEN_TERMINAL), fToolBarIconSize);
     IconButton* tbSearch = new IconButton("tb_search", ICON_SEARCH, TR("Szukaj w systemie (BFS)..."), new BMessage(MSG_BFS_QUERY), fToolBarIconSize);
-    IconButton* tbBmAdd = new IconButton("tb_bm_add", ICON_BOOKMARK_ADD, "Dodaj bieżący katalog do zakładek", new BMessage(MSG_ADD_BOOKMARK), fToolBarIconSize);
-    IconButton* tbBmList = new IconButton("tb_bm_list", ICON_BOOKMARKS, "Zakładki (ulubione foldery)", new BMessage(MSG_SHOW_BOOKMARKS), fToolBarIconSize);
+    IconButton* tbBmAdd = new IconButton("tb_bm_add", ICON_BOOKMARK_ADD, TR("Dodaj bieżący katalog do zakładek"), new BMessage(MSG_ADD_BOOKMARK), fToolBarIconSize);
+    IconButton* tbBmList = new IconButton("tb_bm_list", ICON_BOOKMARKS, TR("Zakładki (ulubione foldery)"), new BMessage(MSG_SHOW_BOOKMARKS), fToolBarIconSize);
     fToolBarButtons = { tbHome, tbNewTab, tbNewDir, tbCut, tbCopy, tbPaste, tbDual, fSyncToolBtn, tbTerm, tbSearch, tbBmAdd, tbBmList };
 
     BGroupView* toolBar = new BGroupView("main_toolbar", B_VERTICAL, 0);
@@ -489,6 +491,8 @@ void MainWindow::_ApplyOptionsToPanes()
     fRightPane->SetViewOptions(fShowHidden, fSortMode, fSortDescending, fFoldersFirst);
     fLeftPane->SetShowThumbnails(fShowThumbnails);
     fRightPane->SetShowThumbnails(fShowThumbnails);
+    fLeftPane->SetGridIconSize(fGridIconSize);
+    fRightPane->SetGridIconSize(fGridIconSize);
 }
 
 void MainWindow::_PromptName(const char* title, const char* initialText, uint32 msgWhat)
@@ -529,6 +533,28 @@ void MainWindow::_SaveBookmarks()
 
 void MainWindow::_RebuildMenuBar()
 {
+    const char* tbTips[] = {
+        TR("Katalog domowy (/boot/home)"),
+        TR("Nowa karta (Ctrl+T)"),
+        TR("Nowy folder (F7)"),
+        TR("Wytnij (Ctrl+X)"),
+        TR("Kopiuj (Ctrl+C)"),
+        TR("Wklej (Ctrl+V)"),
+        TR("Tryb dwupanelowy (F3)"),
+        TR("Synchronizuj katalogi..."),
+        TR("Otwórz Terminal tutaj"),
+        TR("Szukaj w systemie (BFS)..."),
+        TR("Dodaj bieżący katalog do zakładek"),
+        TR("Zakładki (ulubione foldery)")
+    };
+    if (fToolBarButtons.size() == 12) {
+        for (size_t i = 0; i < 12; i++)
+            if (fToolBarButtons[i] != nullptr)
+                fToolBarButtons[i]->SetToolTip(tbTips[i]);
+    }
+    if (fLeftPane != nullptr) fLeftPane->RefreshToolTips();
+    if (fRightPane != nullptr) fRightPane->RefreshToolTips();
+
     if (fMenuBar == nullptr) return;
     while (fMenuBar->CountItems() > 0)
         delete fMenuBar->RemoveItem((int32)0);
@@ -972,6 +998,19 @@ void MainWindow::DispatchMessage(BMessage* message, BHandler* target)
                         return;
                     }
                 }
+            }
+            if ((modifiers & (B_COMMAND_KEY | B_CONTROL_KEY))
+                && dynamic_cast<BTextView*>(target) == nullptr
+                && (rawChar == '+' || rawChar == '=' || rawChar == '-' || rawChar == '0')) {
+                int32 nextSz = (rawChar == '0') ? 48 : (fGridIconSize + (rawChar == '-' ? -8 : 8));
+                nextSz = std::max((int32)24, std::min((int32)128, nextSz));
+                if (nextSz != fGridIconSize) {
+                    fGridIconSize = nextSz;
+                    fLeftPane->SetGridIconSize(fGridIconSize);
+                    fRightPane->SetGridIconSize(fGridIconSize);
+                    _SaveSettings();
+                }
+                return;
             }
             if (rawChar == B_SPACE && dynamic_cast<BTextView*>(target) == nullptr) {
                 PostMessage(MSG_QUICK_PREVIEW);
@@ -1766,6 +1805,16 @@ void MainWindow::MessageReceived(BMessage* message)
                 if (fSidebarTabs != nullptr) fSidebarTabs->Invalidate();
                 if (fLeftPane != nullptr) fLeftPane->Reload();
                 if (fRightPane != nullptr && fDualPane) fRightPane->Reload();
+            }
+            break;
+        }
+        case 'grsz': {
+            int32 sz = 48;
+            if (message->FindInt32("size", &sz) == B_OK && sz != fGridIconSize) {
+                fGridIconSize = sz;
+                fLeftPane->SetGridIconSize(fGridIconSize);
+                fRightPane->SetGridIconSize(fGridIconSize);
+                _SaveSettings();
             }
             break;
         }

@@ -1,4 +1,4 @@
-# BeManFM 1.3.1
+# BeManFM 1.3.2
 
 **BeManFM** is a lightweight, fast, native dual-pane file manager for **Haiku**, built directly on the Haiku C++ API (`libbe`, `libtracker`, `libtranslation`) and inspired by PCManFM and Thunar.
 
@@ -9,7 +9,7 @@
 - **Tabbed Browsing & Session Restore (`Ctrl+T` / `Ctrl+W` / `Ctrl+Shift+T`):** Multiple tabs per pane with independent history (`Alt+Left` / `Alt+Right`), middle-click folder opening, reopen closed tab, and automatic session persistence.
 - **Clickable Breadcrumb Bar (`Ctrl+L`):** Interactive path buttons for instant parent navigation with seamless text-entry toggle.
 - **Organized Sidebar:** Places, persistent Bookmarks (`Ctrl+D`), automatic device/partition mounting & safe background unmounting, and expandable Directory Tree.
-- **Detailed List & Icon Grid Views:** Sortable columns (Name, numerical Size, MIME Type, Modification Date), on-demand cached image thumbnails, rubber-band selection, and live selection size calculation.
+- **Detailed List & Icon Grid Views:** Sortable columns (Name, numerical Size, MIME Type, Modification Date), on-demand cached image thumbnails, dynamic grid zoom (`Ctrl + Mouse Wheel`, `Ctrl++`/`Ctrl+-`/`Ctrl+0`), two-line wrapped labels, rubber-band selection, and live selection size calculation.
 - **Live Filtering & Content Search:** Instant type-ahead filtering (`Ctrl+F` / `Esc`), pattern selection (`Ctrl+S`), and native BFS query + recursive text-in-files search (`Ctrl+Shift+F`).
 - **Quick Preview (`Space`):** Instant preview for images, archive contents (`.zip`, `.7z`, `.tar.*`, `.hpkg`), and plain text / source code files.
 - **Properties, Checksums & BFS Attributes (`Alt+I`):** Background MD5 & SHA-256 checksum calculator, POSIX permissions, MIME/app associations, and a full **BFS Extended Attributes** viewer/editor.
