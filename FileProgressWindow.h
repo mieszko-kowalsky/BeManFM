@@ -3,6 +3,7 @@
 
 #include <Application.h>
 #include <Window.h>
+#include "Lang.h"
 #include <Alert.h>
 #include <Button.h>
 #include <Directory.h>
@@ -35,9 +36,9 @@ public:
         fSem = create_sem(0, "conflict_dlg_sem");
         BStringView* msgView = new BStringView("cmsg", text);
 
-        BButton* cancelBtn = new BButton("c_cancel", "Anuluj", new BMessage('bt00'));
-        BButton* skipBtn = new BButton("c_skip", "Pomiń", new BMessage('bt01'));
-        BButton* renBtn = new BButton("c_ren", singleItem ? "Kopiuj jako..." : "Zmień nazwy", new BMessage('bt02'));
+        BButton* cancelBtn = new BButton("c_cancel", TR("Anuluj"), new BMessage('bt00'));
+        BButton* skipBtn = new BButton("c_skip", TR("Pomiń"), new BMessage('bt01'));
+        BButton* renBtn = new BButton("c_ren", singleItem ? "Kopiuj jako..." : TR("Zmień nazwy"), new BMessage('bt02'));
         BButton* ovwBtn = new BButton("c_ovw", "Nadpisz / Scal", new BMessage('bt03'));
         SetDefaultButton(renBtn);
 
@@ -102,16 +103,16 @@ private:
 class FileProgressWindow : public BWindow {
 public:
     FileProgressWindow(const std::vector<entry_ref>& refs, const entry_ref& destDir, bool isMove)
-        : BWindow(BRect(220, 180, 640, 320), isMove ? "Przenoszenie plików..." : "Kopiowanie plików...",
+        : BWindow(BRect(220, 180, 640, 320), isMove ? TR("Przenoszenie plików...") : TR("Kopiowanie plików..."),
                   B_TITLED_WINDOW, B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS),
           fRefs(refs), fDestDir(destDir), fIsMove(isMove), fCancelRequested(false),
           fConflictMode(CONFLICT_ASK), fTotalBytes(0), fDoneBytes(0), fStartTime(0), fThread(-1)
     {
-        fFileLabel = new BStringView("fp_file", "Przygotowywanie listy plików...");
+        fFileLabel = new BStringView("fp_file", TR("Przygotowywanie listy plików..."));
         fFileLabel->SetExplicitMinSize(BSize(380, B_SIZE_UNSET));
-        fStatusBar = new BStatusBar("fp_bar", "Postęp: ");
+        fStatusBar = new BStatusBar("fp_bar", TR("Postęp: "));
         fStatusBar->SetMaxValue(100.0f);
-        fCancelBtn = new BButton("fp_cancel", "Anuluj", new BMessage('cncl'));
+        fCancelBtn = new BButton("fp_cancel", TR("Anuluj"), new BMessage('cncl'));
 
         BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
             .SetInsets(B_USE_DEFAULT_SPACING)
@@ -172,11 +173,11 @@ private:
         if (existing.size() == 1) {
             BEntry e(&destDir, existing[0].String());
             bool isDir = (e.InitCheck() == B_OK && e.IsDirectory());
-            msgText.SetToFormat("%s „%s” już istnieje w katalogu docelowym.\nCzy chcesz %s?",
+            msgText.SetToFormat(TR("%s „%s” już istnieje w katalogu docelowym.\nCzy chcesz %s?"),
                 isDir ? "Katalog" : "Plik", existing[0].String(),
-                isDir ? "scalić katalogi i nadpisać pliki" : "nadpisać istniejący plik");
+                isDir ? TR("scalić katalogi i nadpisać pliki") : TR("nadpisać istniejący plik"));
         } else {
-            msgText.SetToFormat("W katalogu docelowym istnieje już %zu elementów o takich samych nazwach (np. „%s”).\nCo zrobić?",
+            msgText.SetToFormat(TR("W katalogu docelowym istnieje już %zu elementów o takich samych nazwach (np. „%s”).\nCo zrobić?"),
                 existing.size(), existing[0].String());
         }
 
@@ -261,9 +262,9 @@ private:
             int remSec = (fTotalBytes > fDoneBytes && speed > 1.2) ? (int)((fTotalBytes - fDoneBytes) / speed) : 0;
             BString etaStr;
             if (remSec >= 3600)
-                etaStr.SetToFormat("  |  %.1f MB/s  |  Pozostało: %d:%02d:%02d", speed / 1048576.0, remSec / 3600, (remSec % 3600) / 60, remSec % 60);
+                etaStr.SetToFormat(TR("  |  %.1f MB/s  |  Pozostało: %d:%02d:%02d"), speed / 1048576.0, remSec / 3600, (remSec % 3600) / 60, remSec % 60);
             else
-                etaStr.SetToFormat("  |  %.1f MB/s  |  Pozostało: %02d:%02d", speed / 1048576.0, remSec / 60, remSec % 60);
+                etaStr.SetToFormat(TR("  |  %.1f MB/s  |  Pozostało: %02d:%02d"), speed / 1048576.0, remSec / 60, remSec % 60);
             trail << etaStr;
         }
 

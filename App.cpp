@@ -2,6 +2,7 @@
 #include <Entry.h>
 #include <Path.h>
 #include <AboutWindow.h>
+#include "Lang.h"
 
 App::App()
     : BApplication("application/x-vnd.BeManFM"),
@@ -14,16 +15,14 @@ App::App()
 void App::AboutRequested()
 {
     BAboutWindow* about = new BAboutWindow("BeManFM", "application/x-vnd.BeManFM");
-    about->SetVersion("1.3.2");
-    about->AddDescription("Natywny, lekki menedżer plików dla systemu Haiku (inspirowany PCManFM), "
-        "oferujący tryb dwupanelowy (F3), karty, drzewo katalogów, szybkie filtrowanie "
-        "oraz pełną obsługę typów MIME i atrybutów BFS.");
+    about->SetVersion("1.3.3");
+    about->AddDescription(TR("Natywny, lekki menedżer plików dla systemu Haiku (inspirowany PCManFM), oferujący tryb dwupanelowy (F3), karty, drzewo katalogów, szybkie filtrowanie oraz pełną obsługę typów MIME i atrybutów BFS."));
     about->AddCopyright(2026, "BeManFM Project");
     const char* extra[] = {
-        "Skróty klawiszowe:",
-        "  F3 — Tryb dwupanelowy   |   F5 / F6 — Kopiuj / Przenieś między panelami",
-        "  Ctrl+T / Ctrl+W — Nowa / Zamknij kartę   |   Ctrl+F — Filtruj pliki",
-        "  Alt+I — Właściwości pliku i powiązania MIME   |   Delete — Usuń",
+        TR("Skróty klawiszowe:"),
+        TR("  F3 — Tryb dwupanelowy   |   F5 / F6 — Kopiuj / Przenieś między panelami"),
+        TR("  Ctrl+T / Ctrl+W — Nowa / Zamknij kartę   |   Ctrl+F — Filtruj pliki"),
+        TR("  Alt+I — Właściwości pliku i powiązania MIME   |   Delete — Usuń"),
         nullptr
     };
     about->AddExtraInfo(extra[0]);

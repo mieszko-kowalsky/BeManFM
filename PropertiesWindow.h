@@ -32,6 +32,7 @@
 #include <View.h>
 #include "IconMenuItem.h"
 #include "MimeHelper.h"
+#include "Lang.h"
 #include <sys/stat.h>
 #include <time.h>
 
@@ -151,7 +152,7 @@ inline BString SHA256Final(SHA256Ctx& ctx) {
 class BfsAttrsWindow : public BWindow {
 public:
     BfsAttrsWindow(const entry_ref& ref)
-        : BWindow(BRect(220, 160, 740, 500), "Atrybuty BFS", B_TITLED_WINDOW, B_CLOSE_ON_ESCAPE),
+        : BWindow(BRect(220, 160, 740, 500), TR("Atrybuty BFS"), B_TITLED_WINDOW, B_CLOSE_ON_ESCAPE),
           fRef(ref)
     {
         BString title;
@@ -161,16 +162,16 @@ public:
         fList = new BColumnListView("bfs_list", 0, B_FANCY_BORDER, true);
         fList->SetExplicitMinSize(BSize(480, 180));
         fList->SetSelectionMessage(new BMessage('slat'));
-        fList->AddColumn(new BStringColumn("Nazwa atrybutu", 170, 80, 400, B_TRUNCATE_END), 0);
-        fList->AddColumn(new BStringColumn("Typ", 70, 50, 150, B_ALIGN_LEFT), 1);
-        fList->AddColumn(new BStringColumn("Wartość", 230, 80, 600, B_TRUNCATE_END), 2);
+        fList->AddColumn(new BStringColumn(TR("Nazwa atrybutu"), 170, 80, 400, B_TRUNCATE_END), 0);
+        fList->AddColumn(new BStringColumn(TR("Typ"), 70, 50, 150, B_ALIGN_LEFT), 1);
+        fList->AddColumn(new BStringColumn(TR("Wartość"), 230, 80, 600, B_TRUNCATE_END), 2);
 
-        fAttrName = new BTextControl("aname", "Nazwa:", "", nullptr);
-        fAttrVal = new BTextControl("aval", "Wartość (tekst):", "", nullptr);
-        BButton* setBtn = new BButton("aset", "Dodaj / Zapisz", new BMessage('svat'));
-        fDelBtn = new BButton("adel", "Usuń zaznaczony", new BMessage('dlat'));
+        fAttrName = new BTextControl("aname", TR("Nazwa:"), "", nullptr);
+        fAttrVal = new BTextControl("aval", TR("Wartość (tekst):"), "", nullptr);
+        BButton* setBtn = new BButton("aset", TR("Dodaj / Zapisz"), new BMessage('svat'));
+        fDelBtn = new BButton("adel", TR("Usuń zaznaczony"), new BMessage('dlat'));
         fDelBtn->SetEnabled(false);
-        BButton* closeBtn = new BButton("aclose", "Zamknij", new BMessage(B_QUIT_REQUESTED));
+        BButton* closeBtn = new BButton("aclose", TR("Zamknij"), new BMessage(B_QUIT_REQUESTED));
 
         BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
             .SetInsets(B_USE_DEFAULT_SPACING)
@@ -313,7 +314,7 @@ private:
 class PropertiesWindow : public BWindow {
 public:
     PropertiesWindow(const entry_ref& ref)
-        : BWindow(BRect(200, 150, 650, 560), "Właściwości", B_TITLED_WINDOW,
+        : BWindow(BRect(200, 150, 650, 560), TR("Właściwości"), B_TITLED_WINDOW,
                   B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
           fRef(ref), fAppPanel(nullptr), fIsFile(false), fCalcHashBtn(nullptr), fMd5Control(nullptr), fSha256Control(nullptr), fCopyMd5Btn(nullptr), fCopyShaBtn(nullptr)
     {
@@ -328,12 +329,12 @@ public:
             icon = nullptr;
         }
 
-        fNameControl = new BTextControl("name", "Nazwa:", fRef.name, nullptr);
+        fNameControl = new BTextControl("name", TR("Nazwa:"), fRef.name, nullptr);
 
         BString sizeStr;
         if (entry.IsDirectory()) {
             BDirectory dir(&entry);
-            sizeStr.SetToFormat("Folder (%d elementów)", dir.CountEntries());
+            sizeStr.SetToFormat(TR("Folder (%d elementów)"), dir.CountEntries());
         } else {
             fIsFile = true;
             off_t sz = 0;
@@ -352,38 +353,38 @@ public:
 
         char mimeStr[B_MIME_TYPE_LENGTH];
         MimeHelper::DetectMime(fRef, mimeStr, sizeof(mimeStr));
-        fMimeControl = new BTextControl("mime", "Typ MIME:", mimeStr, nullptr);
-        BButton* detectBtn = new BButton("detect", "Wykryj", new BMessage('dtct'));
+        fMimeControl = new BTextControl("mime", TR("Typ MIME:"), mimeStr, nullptr);
+        BButton* detectBtn = new BButton("detect", TR("Wykryj"), new BMessage('dtct'));
 
-        fAppMenu = new BPopUpMenu("(domyślna systemowa)");
-        fAppMenuField = new BMenuField("app_field", "Otwieraj za pomocą:", fAppMenu);
+        fAppMenu = new BPopUpMenu(TR("(domyślna systemowa)"));
+        fAppMenuField = new BMenuField("app_field", TR("Otwieraj za pomocą:"), fAppMenu);
         _PopulateAppsForMime(mimeStr);
-        BButton* chooseAppBtn = new BButton("choose_app", "Wybierz inną...", new BMessage('chap'));
-        fApplyGlobalMime = new BCheckBox("global_mime", "Zastosuj dla wszystkich plików tego typu MIME w systemie", nullptr);
+        BButton* chooseAppBtn = new BButton("choose_app", TR("Wybierz inną..."), new BMessage('chap'));
+        fApplyGlobalMime = new BCheckBox("global_mime", TR("Zastosuj dla wszystkich plików tego typu MIME w systemie"), nullptr);
         fApplyGlobalMime->SetValue(1);
 
         struct stat st;
         mode_t perms = 0644;
         if (entry.GetStat(&st) == B_OK) perms = st.st_mode;
 
-        fUR = new BCheckBox("ur", "Odczyt", nullptr); fUR->SetValue((perms & S_IRUSR) ? 1 : 0);
-        fUW = new BCheckBox("uw", "Zapis", nullptr);  fUW->SetValue((perms & S_IWUSR) ? 1 : 0);
-        fUX = new BCheckBox("ux", "Wykonywanie", nullptr); fUX->SetValue((perms & S_IXUSR) ? 1 : 0);
+        fUR = new BCheckBox("ur", TR("Odczyt"), nullptr); fUR->SetValue((perms & S_IRUSR) ? 1 : 0);
+        fUW = new BCheckBox("uw", TR("Zapis"), nullptr);  fUW->SetValue((perms & S_IWUSR) ? 1 : 0);
+        fUX = new BCheckBox("ux", TR("Wykonywanie"), nullptr); fUX->SetValue((perms & S_IXUSR) ? 1 : 0);
 
-        fGR = new BCheckBox("gr", "Odczyt", nullptr); fGR->SetValue((perms & S_IRGRP) ? 1 : 0);
-        fGW = new BCheckBox("gw", "Zapis", nullptr);  fGW->SetValue((perms & S_IWGRP) ? 1 : 0);
-        fGX = new BCheckBox("gx", "Wykonywanie", nullptr); fGX->SetValue((perms & S_IXGRP) ? 1 : 0);
+        fGR = new BCheckBox("gr", TR("Odczyt"), nullptr); fGR->SetValue((perms & S_IRGRP) ? 1 : 0);
+        fGW = new BCheckBox("gw", TR("Zapis"), nullptr);  fGW->SetValue((perms & S_IWGRP) ? 1 : 0);
+        fGX = new BCheckBox("gx", TR("Wykonywanie"), nullptr); fGX->SetValue((perms & S_IXGRP) ? 1 : 0);
 
-        fOR = new BCheckBox("or", "Odczyt", nullptr); fOR->SetValue((perms & S_IROTH) ? 1 : 0);
-        fOW = new BCheckBox("ow", "Zapis", nullptr);  fOW->SetValue((perms & S_IWOTH) ? 1 : 0);
-        fOX = new BCheckBox("ox", "Wykonywanie", nullptr); fOX->SetValue((perms & S_IXOTH) ? 1 : 0);
+        fOR = new BCheckBox("or", TR("Odczyt"), nullptr); fOR->SetValue((perms & S_IROTH) ? 1 : 0);
+        fOW = new BCheckBox("ow", TR("Zapis"), nullptr);  fOW->SetValue((perms & S_IWOTH) ? 1 : 0);
+        fOX = new BCheckBox("ox", TR("Wykonywanie"), nullptr); fOX->SetValue((perms & S_IXOTH) ? 1 : 0);
 
-        BButton* cancelBtn = new BButton("cancel", "Anuluj", new BMessage(B_QUIT_REQUESTED));
-        BButton* saveBtn = new BButton("save", "Zastosuj i zamknij", new BMessage('save'));
+        BButton* cancelBtn = new BButton("cancel", TR("Anuluj"), new BMessage(B_QUIT_REQUESTED));
+        BButton* saveBtn = new BButton("save", TR("Zastosuj i zamknij"), new BMessage('save'));
         SetDefaultButton(saveBtn);
 
         BString title;
-        title.SetToFormat("Właściwości: %s", fRef.name);
+        title.SetToFormat(TR("Właściwości: %s"), fRef.name);
         SetTitle(title.String());
 
         BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
@@ -393,13 +394,13 @@ public:
                 .Add(fNameControl)
             .End()
             .AddGrid(B_USE_SMALL_SPACING, B_USE_SMALL_SPACING)
-                .Add(new BStringView("", "Lokalizacja:"), 0, 0)
+                .Add(new BStringView("", TR("Lokalizacja:")), 0, 0)
                 .Add(new BStringView("", parentPath.Path()), 1, 0)
-                .Add(new BStringView("", "Rozmiar:"), 0, 1)
+                .Add(new BStringView("", TR("Rozmiar:")), 0, 1)
                 .Add(new BStringView("", sizeStr.String()), 1, 1)
-                .Add(new BStringView("", "Utworzono:"), 0, 2)
+                .Add(new BStringView("", TR("Utworzono:")), 0, 2)
                 .Add(new BStringView("", creBuf), 1, 2)
-                .Add(new BStringView("", "Zmodyfikowano:"), 0, 3)
+                .Add(new BStringView("", TR("Zmodyfikowano")), 0, 3)
                 .Add(new BStringView("", modBuf), 1, 3)
             .End()
             .AddGroup(B_HORIZONTAL, B_USE_SMALL_SPACING)
@@ -412,16 +413,16 @@ public:
             .End()
             .Add(fApplyGlobalMime)
             .AddGroup(B_HORIZONTAL)
-                .Add(new BStringView("", "Uprawnienia (POSIX):"))
+                .Add(new BStringView("", TR("Uprawnienia (POSIX):")))
                 .AddGlue()
-                .Add(new BButton("bfs_attrs", "Atrybuty BFS...", new BMessage('bfsa')))
+                .Add(new BButton("bfs_attrs", TR("Atrybuty BFS..."), new BMessage('bfsa')))
             .End()
             .AddGrid(B_USE_SMALL_SPACING, 2)
-                .Add(new BStringView("", "Właściciel:"), 0, 0)
+                .Add(new BStringView("", TR("Właściciel:")), 0, 0)
                 .Add(fUR, 1, 0).Add(fUW, 2, 0).Add(fUX, 3, 0)
-                .Add(new BStringView("", "Grupa:"), 0, 1)
+                .Add(new BStringView("", TR("Grupa:")), 0, 1)
                 .Add(fGR, 1, 1).Add(fGW, 2, 1).Add(fGX, 3, 1)
-                .Add(new BStringView("", "Inni:"), 0, 2)
+                .Add(new BStringView("", TR("Inni:")), 0, 2)
                 .Add(fOR, 1, 2).Add(fOW, 2, 2).Add(fOX, 3, 2)
             .End()
             .AddGroup(B_HORIZONTAL)
@@ -478,7 +479,7 @@ public:
             if (msg->FindBool("ok", &ok) == B_OK && ok) {
                 const char *m = "", *s = ""; msg->FindString("md5", &m); msg->FindString("sha", &s);
                 fMd5Control->SetText(m); fSha256Control->SetText(s); fCopyMd5Btn->SetEnabled(true); fCopyShaBtn->SetEnabled(true);
-            } else { fMd5Control->SetText("Błąd odczytu"); fSha256Control->SetText("Błąd odczytu"); }
+            } else { fMd5Control->SetText(TR("Błąd odczytu")); fSha256Control->SetText(TR("Błąd odczytu")); }
         } else if (msg->what == 'cpmd' || msg->what == 'cpsh') {
             const char* t = (msg->what == 'cpmd') ? fMd5Control->Text() : fSha256Control->Text();
             if (be_clipboard->Lock()) { be_clipboard->Clear(); be_clipboard->Data()->AddData("text/plain", B_MIME_TYPE, t, strlen(t)); be_clipboard->Commit(); be_clipboard->Unlock(); }
@@ -497,7 +498,7 @@ public:
                 entry_ref appsDir;
                 get_ref_for_path("/boot/system/apps", &appsDir);
                 fAppPanel = new BFilePanel(B_OPEN_PANEL, new BMessenger(this), &appsDir, B_FILE_NODE, false);
-                fAppPanel->Window()->SetTitle("Wybierz aplikację dla pliku");
+                fAppPanel->Window()->SetTitle(TR("Wybierz aplikację dla pliku"));
             }
             fAppPanel->Show();
         } else if (msg->what == B_REFS_RECEIVED) {
@@ -588,7 +589,7 @@ private:
 
         BMessage* defMsg = new BMessage('slap');
         defMsg->AddString("sig", "");
-        BMenuItem* defItem = new BMenuItem("(domyślna systemowa)", defMsg);
+        BMenuItem* defItem = new BMenuItem(TR("(domyślna systemowa)"), defMsg);
         fAppMenu->AddItem(defItem);
         defItem->SetMarked(true);
 
@@ -629,7 +630,7 @@ private:
     void _FitMenuFieldWidth()
     {
         if (fAppMenuField == nullptr || fAppMenu == nullptr) return;
-        float maxItemW = be_plain_font->StringWidth("(domyślna systemowa)");
+        float maxItemW = be_plain_font->StringWidth(TR("(domyślna systemowa)"));
         for (int32 i = 0; i < fAppMenu->CountItems(); i++) {
             BMenuItem* it = fAppMenu->ItemAt(i);
             if (it != nullptr && it->Label() != nullptr) {
@@ -637,7 +638,7 @@ private:
                 if (w > maxItemW) maxItemW = w;
             }
         }
-        float labelW = be_plain_font->StringWidth("Otwieraj za pomocą:") + 16.0f;
+        float labelW = be_plain_font->StringWidth(TR("Otwieraj za pomocą:")) + 16.0f;
         float totalW = labelW + maxItemW + 36.0f;
         if (totalW > 460.0f) totalW = 460.0f;
         fAppMenuField->SetExplicitMinSize(BSize(totalW, B_SIZE_UNSET));

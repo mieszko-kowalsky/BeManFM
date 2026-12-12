@@ -2,6 +2,7 @@
 #define BULKRENAMEWINDOW_H
 
 #include <Window.h>
+#include "Lang.h"
 #include <Button.h>
 #include <CheckBox.h>
 #include <ColumnListView.h>
@@ -43,17 +44,17 @@ public:
         });
         // Tryb operacji
         BPopUpMenu* modeMenu = new BPopUpMenu("mode");
-        modeMenu->AddItem(new BMenuItem("Znajdź i zamień (tekst / Regex)", new BMessage('md00')));
-        modeMenu->AddItem(new BMenuItem("Numerowanie (%n = numer, %o = oryginał)", new BMessage('md01')));
+        modeMenu->AddItem(new BMenuItem(TR("Znajdź i zamień (tekst / Regex)"), new BMessage('md00')));
+        modeMenu->AddItem(new BMenuItem(TR("Numerowanie (%n = numer, %o = oryginał)"), new BMessage('md01')));
         modeMenu->AddItem(new BMenuItem("Wstaw tekst na pozycji", new BMessage('md02')));
-        modeMenu->AddItem(new BMenuItem("Zmiana wielkości liter", new BMessage('md03')));
+        modeMenu->AddItem(new BMenuItem(TR("Zmiana wielkości liter"), new BMessage('md03')));
         modeMenu->ItemAt(0)->SetMarked(true);
         fModeField = new BMenuField("mode_field", "Operacja:", modeMenu);
 
         // Zakres (tylko nazwa / tylko rozszerzenie / całość)
         BPopUpMenu* scopeMenu = new BPopUpMenu("scope");
         scopeMenu->AddItem(new BMenuItem("Tylko nazwa (bez rozszerzenia)", new BMessage('sc00')));
-        scopeMenu->AddItem(new BMenuItem("Cała nazwa z rozszerzeniem", new BMessage('sc01')));
+        scopeMenu->AddItem(new BMenuItem(TR("Cała nazwa z rozszerzeniem"), new BMessage('sc01')));
         scopeMenu->AddItem(new BMenuItem("Tylko rozszerzenie", new BMessage('sc02')));
         scopeMenu->ItemAt(0)->SetMarked(true);
         fScopeField = new BMenuField("scope_field", "Zastosuj do:", scopeMenu);
@@ -61,30 +62,30 @@ public:
         // Pola parametrów (dynamicznie dopasowywane opisami)
         fParam1 = new BTextControl("p1", "Szukaj:", "", new BMessage('prev'));
         fParam1->SetModificationMessage(new BMessage('prev'));
-        fParam2 = new BTextControl("p2", "Zamień na:", "", new BMessage('prev'));
+        fParam2 = new BTextControl("p2", TR("Zamień na:"), "", new BMessage('prev'));
         fParam2->SetModificationMessage(new BMessage('prev'));
 
-        fUseRegex = new BCheckBox("regex", "Wyrażenie regularne (Regex)", new BMessage('prev'));
-        fCaseSensitive = new BCheckBox("case", "Uwzględniaj wielkość liter", new BMessage('prev'));
+        fUseRegex = new BCheckBox("regex", TR("Wyrażenie regularne (Regex)"), new BMessage('prev'));
+        fCaseSensitive = new BCheckBox("case", TR("Uwzględniaj wielkość liter"), new BMessage('prev'));
         fCaseSensitive->SetValue(1);
 
         fNumStart = new BTextControl("nstart", "Start od:", "1", new BMessage('prev'));
         fNumStart->SetModificationMessage(new BMessage('prev'));
         fNumDigits = new BTextControl("ndigits", "Liczba cyfr (zera):", "3", new BMessage('prev'));
         fNumDigits->SetModificationMessage(new BMessage('prev'));
-        fStripOldNum = new BCheckBox("stripnum", "Zastąp stary numer na końcu", new BMessage('prev'));
+        fStripOldNum = new BCheckBox("stripnum", TR("Zastąp stary numer na końcu"), new BMessage('prev'));
         fStripOldNum->SetValue(1);
 
         // Tabela podglądu na żywo
         fPreviewList = new BColumnListView("preview", 0, B_FANCY_BORDER, true);
         fPreviewList->SetExplicitMinSize(BSize(540, 230));
         fPreviewList->AddColumn(new BStringColumn("Obecna nazwa", 260, 100, 600, B_TRUNCATE_MIDDLE), 0);
-        fPreviewList->AddColumn(new BStringColumn("Nowa nazwa (podgląd)", 260, 100, 600, B_TRUNCATE_MIDDLE), 1);
+        fPreviewList->AddColumn(new BStringColumn(TR("Nowa nazwa (podgląd)"), 260, 100, 600, B_TRUNCATE_MIDDLE), 1);
 
         fStatusLabel = new BStringView("status", "");
 
-        BButton* cancelBtn = new BButton("cancel", "Anuluj", new BMessage(B_QUIT_REQUESTED));
-        BButton* applyBtn = new BButton("apply", "Zmień nazwy", new BMessage('aply'));
+        BButton* cancelBtn = new BButton("cancel", TR("Anuluj"), new BMessage(B_QUIT_REQUESTED));
+        BButton* applyBtn = new BButton("apply", TR("Zmień nazwy"), new BMessage('aply'));
         SetDefaultButton(applyBtn);
 
         BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
@@ -145,19 +146,19 @@ private:
 
         if (fMode == 0) {
             fParam1->SetLabel("Szukaj:");
-            fParam2->SetLabel("Zamień na (puste = wytnij):");
+            fParam2->SetLabel(TR("Zamień na (puste = wytnij):"));
         } else if (fMode == 1) {
             fParam1->SetLabel("Wzorzec (%n, %o):");
             if (strlen(fParam1->Text()) == 0) fParam1->SetText("%o_%n");
-            fParam2->SetLabel("(nieużywane):");
+            fParam2->SetLabel(TR("(nieużywane):"));
         } else if (fMode == 2) {
             fParam1->SetLabel("Tekst do wstawienia:");
-            fParam2->SetLabel("Pozycja (0 = początek, -1 = koniec):");
+            fParam2->SetLabel(TR("Pozycja (0 = początek, -1 = koniec):"));
             if (strlen(fParam2->Text()) == 0) fParam2->SetText("0");
         } else if (fMode == 3) {
             fParam1->SetLabel("Tryb (lower / upper / title / cap):");
             if (strlen(fParam1->Text()) == 0) fParam1->SetText("lower");
-            fParam2->SetLabel("(nieużywane):");
+            fParam2->SetLabel(TR("(nieużywane):"));
         }
     }
 
@@ -177,7 +178,7 @@ private:
                     std::string out = std::regex_replace(std::string(input.String()), re, std::string(repStr));
                     return BString(out.c_str());
                 } catch (...) {
-                    fStatusLabel->SetText("Błąd składni wyrażenia regularnego!");
+                    fStatusLabel->SetText(TR("Błąd składni wyrażenia regularnego!"));
                     return input;
                 }
             } else {
@@ -309,7 +310,7 @@ private:
 
         if (strlen(fStatusLabel->Text()) == 0) {
             BString st;
-            st.SetToFormat("Do zmiany: %d z %zu elementów", (int)changedCount, fRefs.size());
+            st.SetToFormat(TR("Do zmiany: %d z %zu elementów"), (int)changedCount, fRefs.size());
             fStatusLabel->SetText(st.String());
         }
     }

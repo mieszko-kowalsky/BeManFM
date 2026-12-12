@@ -2,6 +2,7 @@
 #define QUERYSEARCHWINDOW_H
 
 #include <Window.h>
+#include "Lang.h"
 #include <Bitmap.h>
 #include <Button.h>
 #include <CheckBox.h>
@@ -58,27 +59,27 @@ private:
 class QuerySearchWindow : public BWindow {
 public:
     QuerySearchWindow(BMessenger mainWin, const char* startFolder = "/boot/home")
-        : BWindow(BRect(150, 120, 860, 600), "Wyszukiwanie plików i treści", B_TITLED_WINDOW,
+        : BWindow(BRect(150, 120, 860, 600), TR("Wyszukiwanie plików i treści"), B_TITLED_WINDOW,
                   B_ASYNCHRONOUS_CONTROLS | B_CLOSE_ON_ESCAPE),
           fMainWindow(mainWin), fContentMode(false), fCancelFlag(0), fSearching(false)
     {
-        fModeMenu = new BPopUpMenu("Nazwa pliku (BFS)");
-        BMenuItem* mBfs = new BMenuItem("Nazwa pliku (BFS)", new BMessage('mdbf'));
+        fModeMenu = new BPopUpMenu(TR("Nazwa pliku (BFS)"));
+        BMenuItem* mBfs = new BMenuItem(TR("Nazwa pliku (BFS)"), new BMessage('mdbf'));
         mBfs->SetMarked(true);
-        BMenuItem* mCnt = new BMenuItem("Tekst wewnątrz plików", new BMessage('mdcn'));
+        BMenuItem* mCnt = new BMenuItem(TR("Tekst wewnątrz plików"), new BMessage('mdcn'));
         fModeMenu->AddItem(mBfs);
         fModeMenu->AddItem(mCnt);
-        BMenuField* modeField = new BMenuField("q_mode", "Tryb:", fModeMenu);
+        BMenuField* modeField = new BMenuField("q_mode", TR("Tryb:"), fModeMenu);
         modeField->SetExplicitMinSize(BSize(245, B_SIZE_UNSET));
         modeField->SetExplicitMaxSize(BSize(245, B_SIZE_UNSET));
 
-        fSearchInput = new BTextControl("q_input", "Szukaj:", "", nullptr);
-        fDirCtrl = new BTextControl("q_dir", "W katalogu:", startFolder, new BMessage('find'));
+        fSearchInput = new BTextControl("q_input", TR("Szukaj:"), "", nullptr);
+        fDirCtrl = new BTextControl("q_dir", TR("W katalogu:"), startFolder, new BMessage('find'));
         fDirCtrl->SetEnabled(false);
-        fCaseChk = new BCheckBox("q_case", "Uwzględniaj wielkość liter", nullptr);
+        fCaseChk = new BCheckBox("q_case", TR("Uwzględniaj wielkość liter"), nullptr);
         fCaseChk->SetEnabled(false);
 
-        fSearchBtn = new BButton("q_btn", "Szukaj", new BMessage('find'));
+        fSearchBtn = new BButton("q_btn", TR("Szukaj"), new BMessage('find'));
         SetDefaultButton(fSearchBtn);
 
         fResultsList = new BColumnListView("q_results", 0, B_FANCY_BORDER, true);
@@ -86,16 +87,16 @@ public:
         fResultsList->SetSelectionMessage(new BMessage('selr'));
         fResultsList->SetInvocationMessage(new BMessage('open'));
         fResultsList->AddColumn(new BBitmapColumn("Ikona", 24, 24, 24, B_ALIGN_CENTER), 0);
-        fResultsList->AddColumn(new BStringColumn("Nazwa", 200, 80, 500, B_TRUNCATE_MIDDLE), 1);
-        fResultsList->AddColumn(new BStringColumn("Lokalizacja", 310, 100, 700, B_TRUNCATE_MIDDLE), 2);
-        fResultsList->AddColumn(new BStringColumn("Rozmiar", 85, 50, 180, B_ALIGN_RIGHT), 3);
+        fResultsList->AddColumn(new BStringColumn(TR("Nazwa"), 200, 80, 500, B_TRUNCATE_MIDDLE), 1);
+        fResultsList->AddColumn(new BStringColumn(TR("Lokalizacja"), 310, 100, 700, B_TRUNCATE_MIDDLE), 2);
+        fResultsList->AddColumn(new BStringColumn(TR("Rozmiar"), 85, 50, 180, B_ALIGN_RIGHT), 3);
 
-        fMatchPreview = new BStringView("q_snip", "Dopasowana linia: —");
+        fMatchPreview = new BStringView("q_snip", TR("Dopasowana linia: —"));
         fMatchPreview->SetExplicitMinSize(BSize(100, B_SIZE_UNSET));
         fMatchPreview->SetExplicitMaxSize(BSize(B_SIZE_UNLIMITED, B_SIZE_UNSET));
-        fStatus = new BStringView("q_status", "Wpisz fragment nazwy lub tekstu i naciśnij Enter.");
-        BButton* gotoBtn = new BButton("q_goto", "Pokaż w BeManFM", new BMessage('goto'));
-        BButton* closeBtn = new BButton("q_close", "Zamknij", new BMessage(B_QUIT_REQUESTED));
+        fStatus = new BStringView("q_status", TR("Wpisz fragment nazwy lub tekstu i naciśnij Enter."));
+        BButton* gotoBtn = new BButton("q_goto", TR("Pokaż w BeManFM"), new BMessage('goto'));
+        BButton* closeBtn = new BButton("q_close", TR("Zamknij"), new BMessage(B_QUIT_REQUESTED));
 
         BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
             .SetInsets(B_USE_DEFAULT_SPACING)
@@ -127,7 +128,7 @@ public:
         switch (msg->what) {
             case 'mdbf':
                 fContentMode = false; fDirCtrl->SetEnabled(false); fCaseChk->SetEnabled(false);
-                fMatchPreview->SetText("Dopasowana linia: —"); break;
+                fMatchPreview->SetText(TR("Dopasowana linia: —")); break;
             case 'mdcn':
                 fContentMode = true; fDirCtrl->SetEnabled(true); fCaseChk->SetEnabled(true);
                 break;
@@ -136,7 +137,7 @@ public:
                 if (row != nullptr && row->Snippet().Length() > 0) {
                     BString s("Dopasowana linia: "); s << row->Snippet();
                     fMatchPreview->SetText(s.String());
-                } else fMatchPreview->SetText("Dopasowana linia: —");
+                } else fMatchPreview->SetText(TR("Dopasowana linia: —"));
                 break;
             }
             case 'find':
@@ -153,7 +154,7 @@ public:
                 break;
             }
             case 'cntd': {
-                fSearching = false; fSearchBtn->SetLabel("Szukaj");
+                fSearching = false; fSearchBtn->SetLabel(TR("Szukaj"));
                 int32 cnt = 0; msg->FindInt32("cnt", &cnt);
                 DisableUpdates();
                 entry_ref ref;
@@ -168,7 +169,7 @@ public:
                 }
                 EnableUpdates();
                 fResultsList->Invalidate();
-                BString st; st.SetToFormat("Znaleziono w treści: %d plików%s", (int)cnt, cnt >= 250 ? " (limit 250)" : "");
+                BString st; st.SetToFormat(TR("Znaleziono w treści: %d plików%s"), (int)cnt, cnt >= 250 ? " (limit 250)" : "");
                 fStatus->SetText(st.String());
                 break;
             }
@@ -196,7 +197,7 @@ private:
     {
         BString term(fSearchInput->Text());
         if (term.Length() == 0) return;
-        fResultsList->Clear(); fMatchPreview->SetText("Dopasowana linia: —");
+        fResultsList->Clear(); fMatchPreview->SetText(TR("Dopasowana linia: —"));
         int32 found = 0; const int32 kMaxResults = 300;
         BVolumeRoster volRoster; BVolume vol;
         while (volRoster.GetNextVolume(&vol) == B_OK && found < kMaxResults) {
@@ -217,7 +218,7 @@ private:
                 }
             }
         }
-        BString st; st.SetToFormat("Znaleziono: %d elementów%s", (int)found, found >= kMaxResults ? " (limit 300)" : "");
+        BString st; st.SetToFormat(TR("Znaleziono: %d elementów%s"), (int)found, found >= kMaxResults ? " (limit 300)" : "");
         fStatus->SetText(st.String());
     }
 
@@ -273,9 +274,9 @@ private:
     {
         BString term(fSearchInput->Text()), root(fDirCtrl->Text());
         if (term.Length() == 0 || root.Length() == 0) return;
-        fResultsList->Clear(); fMatchPreview->SetText("Dopasowana linia: —");
+        fResultsList->Clear(); fMatchPreview->SetText(TR("Dopasowana linia: —"));
         atomic_set(&fCancelFlag, 0); fSearching = true; fSearchBtn->SetLabel("Stop");
-        fStatus->SetText("Przeszukiwanie zawartości plików...");
+        fStatus->SetText(TR("Przeszukiwanie zawartości plików..."));
         struct Job { BMessenger win; BString root, term; bool caseSens; int32* cancelPtr; };
         Job* j = new Job{ BMessenger(this), root, term, (fCaseChk->Value() == 1), &fCancelFlag };
         thread_id tid = spawn_thread([](void* d) -> int32 {
@@ -285,7 +286,7 @@ private:
             dn.AddInt32("cnt", found); job->win.SendMessage(&dn);
             delete job; return 0;
         }, "bemanfm_grep", B_LOW_PRIORITY, j);
-        if (tid >= 0) resume_thread(tid); else { delete j; fSearching = false; fSearchBtn->SetLabel("Szukaj"); }
+        if (tid >= 0) resume_thread(tid); else { delete j; fSearching = false; fSearchBtn->SetLabel(TR("Szukaj")); }
     }
 
     BMessenger fMainWindow;

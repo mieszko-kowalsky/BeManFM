@@ -83,6 +83,8 @@ enum {
     MSG_TB_ICON_32      = 'tb32'
 };
 
+class BSlider;
+
 class MainWindow : public BWindow {
 public:
                     MainWindow();
@@ -139,6 +141,7 @@ private:
     bool            fRestoreSession;
     int32           fToolBarIconSize;
     int32           fGridIconSize;
+    BSlider*        fGridZoomSlider;
     node_ref        fTrashNodeRef;
 
     BMenuItem*      fHiddenMenuItem;

@@ -2,6 +2,7 @@
 #define SPLITFILEWINDOW_H
 
 #include <Window.h>
+#include "Lang.h"
 #include <Alert.h>
 #include <Button.h>
 #include <Entry.h>
@@ -21,7 +22,7 @@
 class SplitFileWindow : public BWindow {
 public:
     SplitFileWindow(const entry_ref& fileRef, const entry_ref& destDir, BMessenger targetWin)
-        : BWindow(BRect(180, 140, 640, 350), "Podziel plik na części", B_TITLED_WINDOW,
+        : BWindow(BRect(180, 140, 640, 350), TR("Podziel plik na części"), B_TITLED_WINDOW,
                   B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
           fCombineMode(false), fFileRef(fileRef), fTargetWin(targetWin),
           fTotalSize(0), fCancelFlag(0), fRunning(false), fPresetMenu(nullptr), fSizeCtrl(nullptr)
@@ -30,7 +31,7 @@ public:
         struct stat st;
         fTotalSize = (stat(srcPath.Path(), &st) == 0) ? st.st_size : 0;
         BString info;
-        info.SetToFormat("Plik źródłowy: %s (%.2f MB)", fFileRef.name, fTotalSize / (1024.0 * 1024.0));
+        info.SetToFormat(TR("Plik źródłowy: %s (%.2f MB)"), fFileRef.name, fTotalSize / (1024.0 * 1024.0));
 
         fPresetMenu = new BPopUpMenu("100 MB");
         const struct { const char* lbl; int64 mb; } presets[] = {
@@ -43,10 +44,10 @@ public:
             fPresetMenu->AddItem(it);
         }
         BMenuField* presetField = new BMenuField("preset", "Gotowy rozmiar:", fPresetMenu);
-        fSizeCtrl = new BTextControl("sz_mb", "Rozmiar części (MB):", "100", nullptr);
+        fSizeCtrl = new BTextControl("sz_mb", TR("Rozmiar części (MB):"), "100", nullptr);
         fDestCtrl = new BTextControl("dest", "Katalog docelowy:", dstPath.Path(), nullptr);
-        fBar = new BStatusBar("prog", "Postęp dzielenia:"); fBar->SetMaxValue(100.0f);
-        fCancelBtn = new BButton("cancel", "Anuluj", new BMessage('cncl'));
+        fBar = new BStatusBar("prog", TR("Postęp dzielenia:")); fBar->SetMaxValue(100.0f);
+        fCancelBtn = new BButton("cancel", TR("Anuluj"), new BMessage('cncl'));
         fStartBtn = new BButton("start", "Podziel plik", new BMessage('strt'));
         SetDefaultButton(fStartBtn);
 
@@ -56,7 +57,7 @@ public:
     }
 
     SplitFileWindow(const entry_ref& firstPartRef, BMessenger targetWin)
-        : BWindow(BRect(180, 140, 640, 290), "Scal części pliku", B_TITLED_WINDOW,
+        : BWindow(BRect(180, 140, 640, 290), TR("Scal części pliku"), B_TITLED_WINDOW,
                   B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
           fCombineMode(true), fFileRef(firstPartRef), fTargetWin(targetWin),
           fTotalSize(0), fCancelFlag(0), fRunning(false), fPresetMenu(nullptr), fSizeCtrl(nullptr)
@@ -72,15 +73,15 @@ public:
             fTotalSize += st.st_size; partCount++;
         }
         BString info;
-        info.SetToFormat("Znaleziono części: %d (łącznie %.2f MB)", partCount, fTotalSize / (1024.0 * 1024.0));
+        info.SetToFormat(TR("Znaleziono części: %d (łącznie %.2f MB)"), partCount, fTotalSize / (1024.0 * 1024.0));
         BPath outPath(parentDir.Path(), baseName.String());
         if (BEntry(outPath.Path()).Exists()) {
             BString alt; alt.SetToFormat("%s.merged", baseName.String());
             outPath.SetTo(parentDir.Path(), alt.String());
         }
         fDestCtrl = new BTextControl("dest", "Plik wynikowy:", outPath.Path(), nullptr);
-        fBar = new BStatusBar("prog", "Postęp scalania:"); fBar->SetMaxValue(100.0f);
-        fCancelBtn = new BButton("cancel", "Anuluj", new BMessage('cncl'));
+        fBar = new BStatusBar("prog", TR("Postęp scalania:")); fBar->SetMaxValue(100.0f);
+        fCancelBtn = new BButton("cancel", TR("Anuluj"), new BMessage('cncl'));
         fStartBtn = new BButton("start", "Scal teraz", new BMessage('strt'));
         SetDefaultButton(fStartBtn);
 
@@ -105,7 +106,7 @@ public:
         } else if (msg->what == 'spdn') {
             fRunning = false; bool ok = false; msg->FindBool("ok", &ok);
             if (ok) PostMessage(B_QUIT_REQUESTED);
-            else { fStartBtn->SetEnabled(true); (new BAlert("Operacja na pliku", "Operacja została przerwana lub wystąpił błąd zapisu.", "OK"))->Go(); }
+            else { fStartBtn->SetEnabled(true); (new BAlert("Operacja na pliku", TR("Operacja została przerwana lub wystąpił błąd zapisu."), "OK"))->Go(); }
         } else BWindow::MessageReceived(msg);
     }
 private:
@@ -116,17 +117,17 @@ private:
         double speed = doneBytes / elapsed;
         int remSec = (totalBytes > doneBytes && speed > 1.2) ? (int)((totalBytes - doneBytes) / speed) : 0;
         BString s;
-        if (remSec >= 3600) s.SetToFormat("%.1f MB/s | Pozostało: %d:%02d:%02d", speed / 1048576.0, remSec / 3600, (remSec % 3600) / 60, remSec % 60);
-        else s.SetToFormat("%.1f MB/s | Pozostało: %02d:%02d", speed / 1048576.0, remSec / 60, remSec % 60);
+        if (remSec >= 3600) s.SetToFormat(TR("%.1f MB/s | Pozostało: %d:%02d:%02d"), speed / 1048576.0, remSec / 3600, (remSec % 3600) / 60, remSec % 60);
+        else s.SetToFormat(TR("%.1f MB/s | Pozostało: %02d:%02d"), speed / 1048576.0, remSec / 60, remSec % 60);
         return s;
     }
 
     void _StartSplit()
     {
         double mb = atof(fSizeCtrl->Text());
-        if (mb <= 0.0) { (new BAlert("Błąd", "Podaj dodatni rozmiar części w MB.", "OK"))->Go(); return; }
+        if (mb <= 0.0) { (new BAlert(TR("Błąd"), TR("Podaj dodatni rozmiar części w MB."), "OK"))->Go(); return; }
         off_t partBytes = std::max((off_t)1024, (off_t)(mb * 1048576.0));
-        if (fTotalSize > 0 && (fTotalSize / partBytes) > 999) { (new BAlert("Błąd", "Zbyt mały rozmiar części (>999 plików).", "OK"))->Go(); return; }
+        if (fTotalSize > 0 && (fTotalSize / partBytes) > 999) { (new BAlert(TR("Błąd"), TR("Zbyt mały rozmiar części (>999 plików)."), "OK"))->Go(); return; }
         fRunning = true; fStartBtn->SetEnabled(false);
         struct SplitJob { BMessenger self, mainWin; BString srcPath, destDir, baseName; off_t partSize, totalSize; int32* cancelPtr; };
         SplitJob* j = new SplitJob{ BMessenger(this), fTargetWin, BString(BPath(&fFileRef).Path()), BString(fDestCtrl->Text()), BString(fFileRef.name), partBytes, fTotalSize, &fCancelFlag };

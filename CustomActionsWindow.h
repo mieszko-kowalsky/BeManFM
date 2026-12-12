@@ -2,6 +2,7 @@
 #define CUSTOMACTIONSWINDOW_H
 
 #include <Window.h>
+#include "Lang.h"
 #include <Button.h>
 #include <CheckBox.h>
 #include <LayoutBuilder.h>
@@ -14,7 +15,7 @@
 class CustomActionsWindow : public BWindow {
 public:
     CustomActionsWindow()
-        : BWindow(BRect(160, 120, 740, 500), "Własne akcje użytkownika", B_TITLED_WINDOW,
+        : BWindow(BRect(160, 120, 740, 500), TR("Własne akcje użytkownika"), B_TITLED_WINDOW,
                   B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
           fCurrentIdx(-1)
     {
@@ -26,16 +27,16 @@ public:
         listScroll->SetExplicitMinSize(BSize(170, 200));
 
         BButton* addBtn = new BButton("add", "Dodaj", new BMessage('adac'));
-        fDelBtn = new BButton("del", "Usuń", new BMessage('dlac'));
+        fDelBtn = new BButton("del", TR("Usuń"), new BMessage('dlac'));
         fDelBtn->SetEnabled(false);
 
         fNameCtrl = new BTextControl("aname", "Nazwa w menu:", "", new BMessage('edac'));
         fCmdCtrl = new BTextControl("acmd", "Polecenie:", "", new BMessage('edac'));
         fPatCtrl = new BTextControl("apat", "Wzorzec (np. * lub *.png;*.jpg):", "*", new BMessage('edac'));
-        fFilesChk = new BCheckBox("aff", "Dla plików", new BMessage('edac'));
-        fDirsChk = new BCheckBox("afd", "Dla folderów", new BMessage('edac'));
+        fFilesChk = new BCheckBox("aff", TR("Dla plików"), new BMessage('edac'));
+        fDirsChk = new BCheckBox("afd", TR("Dla folderów"), new BMessage('edac'));
 
-        BButton* cancelBtn = new BButton("cancel", "Anuluj", new BMessage(B_QUIT_REQUESTED));
+        BButton* cancelBtn = new BButton("cancel", TR("Anuluj"), new BMessage(B_QUIT_REQUESTED));
         BButton* saveBtn = new BButton("save", "Zapisz i zamknij", new BMessage('svac'));
         SetDefaultButton(saveBtn);
 

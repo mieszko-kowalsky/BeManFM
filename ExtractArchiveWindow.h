@@ -2,6 +2,7 @@
 #define EXTRACTARCHIVEWINDOW_H
 
 #include <Window.h>
+#include "Lang.h"
 #include <Button.h>
 #include <CheckBox.h>
 #include <FilePanel.h>
@@ -28,22 +29,22 @@ public:
 
         fDestControl = new BTextControl("dest_dir", "Rozpakuj do:", curPath.Path(), nullptr);
         fDestControl->SetExplicitMinSize(BSize(300, B_SIZE_UNSET));
-        BButton* browseBtn = new BButton("browse", "Przeglądaj...", new BMessage('brws'));
+        BButton* browseBtn = new BButton("browse", TR("Przeglądaj..."), new BMessage('brws'));
 
-        fSubfolderCheck = new BCheckBox("subfld", "Utwórz podkatalog o nazwie archiwum", nullptr);
+        fSubfolderCheck = new BCheckBox("subfld", TR("Utwórz podkatalog o nazwie archiwum"), nullptr);
         fSubfolderCheck->SetValue(1);
 
         BString pwNoteStr = fEncrypted
-            ? "To archiwum jest zaszyfrowane — wpisz hasło:"
-            : "Hasło (opcjonalnie, jeśli archiwum jest zaszyfrowane):";
+            ? TR("To archiwum jest zaszyfrowane — wpisz hasło:")
+            : TR("Hasło (opcjonalnie, jeśli archiwum jest zaszyfrowane):");
         BStringView* pwNote = new BStringView("pw_note", pwNoteStr.String());
         if (fEncrypted)
             pwNote->SetHighColor(200, 50, 40);
 
-        fPasswordControl = new BTextControl("pw_extr", "Hasło:", "", nullptr);
+        fPasswordControl = new BTextControl("pw_extr", TR("Hasło:"), "", nullptr);
         fPasswordControl->TextView()->HideTyping(true);
 
-        BButton* cancelBtn = new BButton("cancel", "Anuluj", new BMessage(B_QUIT_REQUESTED));
+        BButton* cancelBtn = new BButton("cancel", TR("Anuluj"), new BMessage(B_QUIT_REQUESTED));
         BButton* extractBtn = new BButton("extract", "Rozpakuj", new BMessage('doex'));
         SetDefaultButton(extractBtn);
 

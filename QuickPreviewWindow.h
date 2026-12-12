@@ -2,6 +2,7 @@
 #define QUICKPREVIEWWINDOW_H
 
 #include <Window.h>
+#include "Lang.h"
 #include <Bitmap.h>
 #include <Button.h>
 #include <Entry.h>
@@ -61,12 +62,12 @@ private:
 class QuickPreviewWindow : public BWindow {
 public:
     QuickPreviewWindow(const entry_ref& ref)
-        : BWindow(BRect(180, 120, 740, 560), "Szybki podgląd", B_TITLED_WINDOW,
+        : BWindow(BRect(180, 120, 740, 560), TR("Szybki podgląd"), B_TITLED_WINDOW,
                   B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
           fRef(ref)
     {
         BString title;
-        title.SetToFormat("Podgląd: %s", fRef.name);
+        title.SetToFormat(TR("Podgląd: %s"), fRef.name);
         SetTitle(title.String());
 
         BPath path(&fRef);
@@ -139,13 +140,13 @@ public:
 
         if (contentView == nullptr) {
             BString fallback;
-            fallback.SetToFormat("Brak podglądu dla tego typu pliku.\nŚcieżka: %s", path.Path());
+            fallback.SetToFormat(TR("Brak podglądu dla tego typu pliku.\nŚcieżka: %s"), path.Path());
             BStringView* sv = new BStringView("no_prev", fallback.String());
             sv->SetExplicitMinSize(BSize(420, 140));
             contentView = sv;
         }
 
-        BButton* openBtn = new BButton("open", "Otwórz w aplikacji", new BMessage('open'));
+        BButton* openBtn = new BButton("open", TR("Otwórz w aplikacji"), new BMessage('open'));
         BButton* closeBtn = new BButton("close", "Zamknij (Esc / Spacja)", new BMessage(B_QUIT_REQUESTED));
         SetDefaultButton(closeBtn);
 

@@ -2,6 +2,7 @@
 #define CREATEARCHIVEWINDOW_H
 
 #include <Window.h>
+#include "Lang.h"
 #include <Button.h>
 #include <CheckBox.h>
 #include <LayoutBuilder.h>
@@ -18,7 +19,7 @@
 class CreateArchiveWindow : public BWindow {
 public:
     CreateArchiveWindow(const std::vector<entry_ref>& refs, const entry_ref& destDir, BMessenger mainWin)
-        : BWindow(BRect(200, 160, 620, 390), "Utwórz archiwum", B_TITLED_WINDOW,
+        : BWindow(BRect(200, 160, 620, 390), TR("Utwórz archiwum"), B_TITLED_WINDOW,
                   B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
           fRefs(refs), fDestDir(destDir), fMainWin(mainWin), fSelectedFmt(0), fLevel(1)
     {
@@ -49,16 +50,16 @@ public:
         lvlMenu->AddItem(new BMenuItem("Maksymalna", new BMessage('lvl2')));
         fLvlField = new BMenuField("lvl_field", "Kompresja:", lvlMenu);
 
-        fUsePassword = new BCheckBox("use_pw", "Zabezpiecz hasłem", new BMessage('pwcb'));
-        fPasswordControl = new BTextControl("pw_input", "Hasło:", "", nullptr);
+        fUsePassword = new BCheckBox("use_pw", TR("Zabezpiecz hasłem"), new BMessage('pwcb'));
+        fPasswordControl = new BTextControl("pw_input", TR("Hasło:"), "", nullptr);
         fPasswordControl->TextView()->HideTyping(true);
         fPasswordControl->SetEnabled(false);
 
         BString infoStr;
-        infoStr.SetToFormat("Wybrano elementów: %zu", fRefs.size());
+        infoStr.SetToFormat(TR("Wybrano elementów: %zu"), fRefs.size());
 
-        BButton* cancelBtn = new BButton("cancel", "Anuluj", new BMessage(B_QUIT_REQUESTED));
-        BButton* createBtn = new BButton("create", "Utwórz archiwum", new BMessage('mkac'));
+        BButton* cancelBtn = new BButton("cancel", TR("Anuluj"), new BMessage(B_QUIT_REQUESTED));
+        BButton* createBtn = new BButton("create", TR("Utwórz archiwum"), new BMessage('mkac'));
         SetDefaultButton(createBtn);
 
         BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)

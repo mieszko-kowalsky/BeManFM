@@ -190,10 +190,10 @@ FilePane::FilePane(const char* name, BMessenger targetWindow)
     fFileList->SetSelectionMessage(new BMessage(MSG_PANE_SEL_CHANGE));
     BColumn* iconCol = new BBitmapColumn("Ikona", 24, 24, 24, B_ALIGN_CENTER);
     iconCol->SetShowHeading(false);
-    BColumn* nameCol = new BStringColumn("Nazwa", 240, 80, 800, B_TRUNCATE_MIDDLE);
-    BColumn* sizeCol = new FileSizeColumn("Rozmiar", 85, 50, 200, B_ALIGN_RIGHT);
-    BColumn* typeCol = new BStringColumn("Typ pliku (MIME)", 160, 70, 500, B_TRUNCATE_END);
-    BColumn* dateCol = new FileDateColumn("Zmodyfikowano", 130, 80, 220, B_ALIGN_LEFT);
+    BColumn* nameCol = new BStringColumn(TR("Nazwa"), 240, 80, 800, B_TRUNCATE_MIDDLE);
+    BColumn* sizeCol = new FileSizeColumn(TR("Rozmiar"), 85, 50, 200, B_ALIGN_RIGHT);
+    BColumn* typeCol = new BStringColumn(TR("Typ pliku (MIME)"), 160, 70, 500, B_TRUNCATE_END);
+    BColumn* dateCol = new FileDateColumn(TR("Zmodyfikowano"), 130, 80, 220, B_ALIGN_LEFT);
     fFileList->AddColumn(iconCol, 0);
     fFileList->AddColumn(nameCol, 1);
     fFileList->AddColumn(sizeCol, 2);
@@ -212,7 +212,7 @@ FilePane::FilePane(const char* name, BMessenger targetWindow)
 
     fTabBar = new PaneTabBar("tabs", BMessenger(this));
 
-    fFilterControl = new BTextControl("filter_input", "Filtruj:", "", nullptr);
+    fFilterControl = new BTextControl("filter_input", TR("Filtruj:"), "", nullptr);
     fFilterControl->SetModificationMessage(new BMessage(MSG_PANE_FILTER_CHG));
     fFilterCloseBtn = new BButton("filter_close", "×", new BMessage(MSG_PANE_FILTER_CLR));
     fFilterCloseBtn->SetExplicitMinSize(BSize(26, 22));
@@ -324,6 +324,11 @@ void FilePane::SetIconView(bool useIcons)
     int32 idx = fTabBar->Selection();
     if (idx >= 0 && idx < fTabBar->CountTabs())
         fTabBar->TabAt(idx).useIcons = useIcons;
+    if (fActive) {
+        BMessage msg(MSG_PANE_ACTIVATED);
+        msg.AddPointer("pane", this);
+        fTargetWindow.SendMessage(&msg);
+    }
 }
 
 void FilePane::SetViewOptions(bool showHidden, SortMode sortMode, bool desc, bool foldersFirst)
@@ -694,7 +699,7 @@ void FilePane::LoadDirectory(const entry_ref& dirRef, bool recordHistory)
     BMessage busyMsg(MSG_PANE_BUSY);
     busyMsg.AddBool("busy", true);
     BString busyText;
-    busyText.SetToFormat("Wczytywanie zawartości: %s ...", path.Path());
+    busyText.SetToFormat(TR("Wczytywanie zawartości: %s ..."), path.Path());
     busyMsg.AddString("text", busyText.String());
     fTargetWindow.SendMessage(&busyMsg);
 
@@ -875,7 +880,7 @@ BString FilePane::StatusText() const
 {
     int32 total = fTotalFolders + fTotalFiles;
     BString text;
-    text.SetToFormat("Elementów: %d (%d folderów, %d plików)", total, fTotalFolders, fTotalFiles);
+    text.SetToFormat(TR("Elementów: %d (%d folderów, %d plików)"), total, fTotalFolders, fTotalFiles);
     auto sel = SelectedRefs();
     if (!sel.empty()) {
         if (fAsyncSelText.Length() > 0) {
@@ -1214,17 +1219,17 @@ void FilePane::MessageReceived(BMessage* message)
         case MSG_PANE_VIEW_ICONS: SetIconView(true); break;
         case MSG_PANE_SORT_MENU: {
             BPopUpMenu* sm = new BPopUpMenu("sort_popup", false, false);
-            BMenuItem* mName = new BMenuItem("Nazwa", new BMessage('srt0'));
+            BMenuItem* mName = new BMenuItem(TR("Nazwa"), new BMessage('srt0'));
             mName->SetMarked(fSortMode == SORT_BY_NAME);
-            BMenuItem* mSize = new BMenuItem("Rozmiar", new BMessage('srt1'));
+            BMenuItem* mSize = new BMenuItem(TR("Rozmiar"), new BMessage('srt1'));
             mSize->SetMarked(fSortMode == SORT_BY_SIZE);
-            BMenuItem* mType = new BMenuItem("Typ pliku (MIME)", new BMessage('srt2'));
+            BMenuItem* mType = new BMenuItem(TR("Typ pliku (MIME)"), new BMessage('srt2'));
             mType->SetMarked(fSortMode == SORT_BY_TYPE);
-            BMenuItem* mDate = new BMenuItem("Data modyfikacji", new BMessage('srt3'));
+            BMenuItem* mDate = new BMenuItem(TR("Data modyfikacji"), new BMessage('srt3'));
             mDate->SetMarked(fSortMode == SORT_BY_DATE);
-            BMenuItem* mDesc = new BMenuItem("Malejąco", new BMessage('srtd'));
+            BMenuItem* mDesc = new BMenuItem(TR("Malejąco"), new BMessage('srtd'));
             mDesc->SetMarked(fSortDescending);
-            BMenuItem* mFirs = new BMenuItem("Katalogi na początku", new BMessage('srtf'));
+            BMenuItem* mFirs = new BMenuItem(TR("Katalogi na początku"), new BMessage('srtf'));
             mFirs->SetMarked(fFoldersFirst);
 
             sm->AddItem(mName);

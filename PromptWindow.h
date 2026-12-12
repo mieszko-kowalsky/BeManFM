@@ -2,6 +2,7 @@
 #define PROMPTWINDOW_H
 
 #include <Window.h>
+#include "Lang.h"
 #include <TextControl.h>
 #include <Button.h>
 #include <LayoutBuilder.h>
@@ -13,9 +14,9 @@ public:
                   B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS | B_CLOSE_ON_ESCAPE),
           fTarget(target), fWhat(what)
     {
-        fTextControl = new BTextControl("name", "Nazwa:", initial, nullptr);
+        fTextControl = new BTextControl("name", TR("Nazwa:"), initial, nullptr);
         BButton* okBtn = new BButton("ok", "OK", new BMessage('ok  '));
-        BButton* cancelBtn = new BButton("cancel", "Anuluj", new BMessage(B_QUIT_REQUESTED));
+        BButton* cancelBtn = new BButton("cancel", TR("Anuluj"), new BMessage(B_QUIT_REQUESTED));
         SetDefaultButton(okBtn);
 
         BLayoutBuilder::Group<>(this, B_VERTICAL)

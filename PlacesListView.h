@@ -212,7 +212,7 @@ public:
                     BPopUpMenu* menu = new BPopUpMenu("bm_ctx", false, false);
                     BMessage* m = new BMessage('dlbm');
                     m->AddInt32("index", item->BookmarkIndex());
-                    menu->AddItem(new BMenuItem("Usuń z zakładek", m));
+                    menu->AddItem(new BMenuItem(TR("Usuń z zakładek"), m));
                     menu->SetTargetForItems(Window());
                     menu->Go(ConvertToScreen(where), true, true, true);
                     return;

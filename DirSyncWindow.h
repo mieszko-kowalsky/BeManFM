@@ -2,6 +2,7 @@
 #define DIRSYNCWINDOW_H
 
 #include <Window.h>
+#include "Lang.h"
 #include <Alert.h>
 #include <Button.h>
 #include <ColumnListView.h>
@@ -67,8 +68,8 @@ private:
     {
         if (a == SYNC_TO_RIGHT) return "-> Kopiuj w prawo";
         if (a == SYNC_TO_LEFT) return "<- Kopiuj w lewo";
-        if (a == SYNC_DEL_RIGHT) return "X Usuń z prawego";
-        return "= Pomiń";
+        if (a == SYNC_DEL_RIGHT) return TR("X Usuń z prawego");
+        return TR("= Pomiń");
     }
     int32 fIndex;
 };
@@ -76,7 +77,7 @@ private:
 class DirSyncWindow : public BWindow {
 public:
     DirSyncWindow(const entry_ref& leftDir, const entry_ref& rightDir, bool showHidden, BMessenger mainWin)
-        : BWindow(BRect(130, 100, 860, 560), "Synchronizacja katalogów", B_TITLED_WINDOW, B_CLOSE_ON_ESCAPE),
+        : BWindow(BRect(130, 100, 860, 560), TR("Synchronizacja katalogów"), B_TITLED_WINDOW, B_CLOSE_ON_ESCAPE),
           fLeftDir(leftDir), fRightDir(rightDir), fShowHidden(showHidden), fMainWin(mainWin), fSyncMode(0), fRunning(false)
     {
         BPath lp(&fLeftDir), rp(&fRightDir);
@@ -107,9 +108,9 @@ public:
         fList->AddColumn(new BStringColumn("Prawy panel", 110, 60, 200, B_ALIGN_RIGHT), 3);
 
         fStatus = new BStringView("sstat", "");
-        fToggleBtn = new BButton("tgl", "Zmień akcję wiersza", new BMessage('tgac'));
+        fToggleBtn = new BButton("tgl", TR("Zmień akcję wiersza"), new BMessage('tgac'));
         fSyncBtn = new BButton("run", "Synchronizuj teraz", new BMessage('exec'));
-        BButton* closeBtn = new BButton("cls", "Zamknij", new BMessage(B_QUIT_REQUESTED));
+        BButton* closeBtn = new BButton("cls", TR("Zamknij"), new BMessage(B_QUIT_REQUESTED));
         SetDefaultButton(fSyncBtn);
 
         BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
@@ -149,7 +150,7 @@ public:
             }
         } else if (msg->what == 'exec' && !fRunning) {
             fRunning = true; fSyncBtn->SetEnabled(false); fToggleBtn->SetEnabled(false);
-            fStatus->SetText("Trwa synchronizacja katalogów...");
+            fStatus->SetText(TR("Trwa synchronizacja katalogów..."));
             struct SyncJob { BMessenger self, mainWin; entry_ref leftDir, rightDir; std::vector<SyncEntry> items; };
             SyncJob* j = new SyncJob{ BMessenger(this), fMainWin, fLeftDir, fRightDir, fEntries };
             thread_id tid = spawn_thread([](void* d) -> int32 {
@@ -188,7 +189,7 @@ public:
             fRunning = false; fSyncBtn->SetEnabled(true); fToggleBtn->SetEnabled(true);
             int32 done = 0; msg->FindInt32("done", &done);
             _Scan();
-            BString s; s.SetToFormat("Zakończono synchronizację (wykonano operacji: %d).", (int)done);
+            BString s; s.SetToFormat(TR("Zakończono synchronizację (wykonano operacji: %d)."), (int)done);
             fStatus->SetText(s.String());
         } else BWindow::MessageReceived(msg);
     }
@@ -266,8 +267,8 @@ private:
         for (const auto& e : fEntries) if (e.action != SYNC_SKIP) active++;
         fSyncBtn->SetEnabled(active > 0 && !fRunning);
         BString s;
-        if (fEntries.empty()) s = "Katalogi są identyczne — brak różnic do synchronizacji.";
-        else s.SetToFormat("Różnic: %d | Zaplanowanych akcji: %d", (int)fEntries.size(), (int)active);
+        if (fEntries.empty()) s = TR("Katalogi są identyczne — brak różnic do synchronizacji.");
+        else s.SetToFormat(TR("Różnic: %d | Zaplanowanych akcji: %d"), (int)fEntries.size(), (int)active);
         fStatus->SetText(s.String());
     }
 

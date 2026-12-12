@@ -31,6 +31,7 @@
 #include <PopUpMenu.h>
 #include <Roster.h>
 #include <ScrollView.h>
+#include <Slider.h>
 #include <SplitView.h>
 #include <StringView.h>
 #include <Cursor.h>
@@ -48,7 +49,7 @@
 MainWindow::MainWindow()
     : BWindow(BRect(60, 50, 1280, 780), "BeManFM", B_TITLED_WINDOW, B_ASYNCHRONOUS_CONTROLS),
       fShowHidden(false), fShowThumbnails(true), fSortMode(SORT_BY_NAME), fSortDescending(false),
-      fFoldersFirst(true), fStartWithIcons(false), fDualPane(false), fShowToolBar(true), fShowTree(false), fStartWithTree(false), fRestoreSession(true), fToolBarIconSize(24), fGridIconSize(48), fClipboardIsCut(false), fBusyCount(0)
+      fFoldersFirst(true), fStartWithIcons(false), fDualPane(false), fShowToolBar(true), fShowTree(false), fStartWithTree(false), fRestoreSession(true), fToolBarIconSize(24), fGridIconSize(48), fGridZoomSlider(nullptr), fClipboardIsCut(false), fBusyCount(0)
 {
     _LoadSettings();
     Lang::DetectSystemLanguage();
@@ -260,12 +261,22 @@ void MainWindow::_BuildUI()
     fStatusRight = new BStringView("status_right", "");
     fStatusRight->SetAlignment(B_ALIGN_RIGHT);
 
+    fGridZoomSlider = new BSlider("grid_zoom", nullptr, new BMessage('grsl'), 24, 128, B_HORIZONTAL);
+    fGridZoomSlider->SetModificationMessage(new BMessage('grsl'));
+    fGridZoomSlider->SetValue(fGridIconSize);
+    fGridZoomSlider->SetKeyIncrementValue(8);
+    fGridZoomSlider->SetExplicitMinSize(BSize(110, 18));
+    fGridZoomSlider->SetExplicitMaxSize(BSize(110, 18));
+    fGridZoomSlider->SetToolTip(TR("Rozmiar ikon siatki"));
+
+    fGridZoomSlider->SetEnabled(fStartWithIcons);
     BBox* statusBar = new BBox("status_bar", B_WILL_DRAW | B_FRAME_EVENTS, B_FANCY_BORDER);
     BLayoutBuilder::Group<>(statusBar, B_HORIZONTAL, B_USE_DEFAULT_SPACING)
         .SetInsets(8, 2, 8, 2)
         .Add(fStatusLeft)
         .AddGlue()
         .Add(fStatusRight)
+        .Add(fGridZoomSlider)
     .End();
 
     IconButton* tbHome = new IconButton("tb_home", ICON_HOME, TR("Katalog domowy (/boot/home)"), new BMessage(MSG_GO_HOME), fToolBarIconSize);
@@ -278,8 +289,8 @@ void MainWindow::_BuildUI()
     fSyncToolBtn = new IconButton("tb_sync", ICON_SYNC, TR("Synchronizuj katalogi..."), new BMessage(MSG_SYNC_DIRS), fToolBarIconSize);
     fSyncToolBtn->SetEnabled(fDualPane);
     IconButton* tbTerm = new IconButton("tb_term", ICON_TERMINAL, TR("Otwórz Terminal tutaj"), new BMessage(MSG_OPEN_TERMINAL), fToolBarIconSize);
-    IconButton* tbSearch = new IconButton("tb_search", ICON_SEARCH, TR("Szukaj w systemie (BFS)..."), new BMessage(MSG_BFS_QUERY), fToolBarIconSize);
-    IconButton* tbBmAdd = new IconButton("tb_bm_add", ICON_BOOKMARK_ADD, TR("Dodaj bieżący katalog do zakładek"), new BMessage(MSG_ADD_BOOKMARK), fToolBarIconSize);
+    IconButton* tbSearch = new IconButton("tb_search", ICON_SEARCH, TR(TR("Szukaj w systemie (BFS)...")), new BMessage(MSG_BFS_QUERY), fToolBarIconSize);
+    IconButton* tbBmAdd = new IconButton("tb_bm_add", ICON_BOOKMARK_ADD, TR(TR("Dodaj bieżący katalog do zakładek")), new BMessage(MSG_ADD_BOOKMARK), fToolBarIconSize);
     IconButton* tbBmList = new IconButton("tb_bm_list", ICON_BOOKMARKS, TR("Zakładki (ulubione foldery)"), new BMessage(MSG_SHOW_BOOKMARKS), fToolBarIconSize);
     fToolBarButtons = { tbHome, tbNewTab, tbNewDir, tbCut, tbCopy, tbPaste, tbDual, fSyncToolBtn, tbTerm, tbSearch, tbBmAdd, tbBmList };
 
@@ -311,7 +322,7 @@ void MainWindow::_BuildUI()
         .Add(new SeparatorView(B_HORIZONTAL))
     .End();
 
-    fBusyLabel = new BStringView("busy_label", "Proszę czekać...");
+    fBusyLabel = new BStringView("busy_label", TR("Proszę czekać..."));
     fBusyLabel->SetHighColor(255, 255, 255);
     BGroupView* busyBar = new BGroupView("busy_bar", B_HORIZONTAL, 8);
     busyBar->SetViewColor(45, 115, 195);
@@ -463,6 +474,8 @@ void MainWindow::_SetBusy(bool busy, const char* text)
 void MainWindow::_UpdateStatusBar()
 {
     if (fActivePane == nullptr) return;
+    if (fGridZoomSlider != nullptr)
+        fGridZoomSlider->SetEnabled(fActivePane->IsIconView());
     fStatusLeft->SetText(fActivePane->StatusText().String());
 
 
@@ -476,7 +489,7 @@ void MainWindow::_UpdateStatusBar()
         off_t freeBytes = vol.FreeBytes();
         off_t capBytes = vol.Capacity();
         BString diskText;
-        diskText.SetToFormat("Wolne miejsce: %.1f GB z %.1f GB",
+        diskText.SetToFormat(TR("Wolne miejsce: %.1f GB z %.1f GB"),
             freeBytes / (1024.0 * 1024.0 * 1024.0),
             capBytes / (1024.0 * 1024.0 * 1024.0));
         fStatusRight->SetText(diskText.String());
@@ -543,8 +556,8 @@ void MainWindow::_RebuildMenuBar()
         TR("Tryb dwupanelowy (F3)"),
         TR("Synchronizuj katalogi..."),
         TR("Otwórz Terminal tutaj"),
-        TR("Szukaj w systemie (BFS)..."),
-        TR("Dodaj bieżący katalog do zakładek"),
+        TR(TR("Szukaj w systemie (BFS)...")),
+        TR(TR("Dodaj bieżący katalog do zakładek")),
         TR("Zakładki (ulubione foldery)")
     };
     if (fToolBarButtons.size() == 12) {
@@ -554,6 +567,7 @@ void MainWindow::_RebuildMenuBar()
     }
     if (fLeftPane != nullptr) fLeftPane->RefreshToolTips();
     if (fRightPane != nullptr) fRightPane->RefreshToolTips();
+    if (fGridZoomSlider != nullptr) fGridZoomSlider->SetToolTip(TR("Rozmiar ikon siatki"));
 
     if (fMenuBar == nullptr) return;
     while (fMenuBar->CountItems() > 0)
@@ -565,11 +579,11 @@ void MainWindow::_RebuildMenuBar()
     fileMenu->AddItem(new IconMenuItem(TR("Zamknij kartę"), new BMessage(MSG_CLOSE_TAB),
         IconMenuItem::IconForAction(MICON_CLOSE_TAB), 'W'));
     fileMenu->AddSeparatorItem();
-    fileMenu->AddItem(new IconMenuItem(TR("Nowy folder..."), new BMessage(MSG_NEW_FOLDER),
+    fileMenu->AddItem(new IconMenuItem(TR(TR("Nowy folder...")), new BMessage(MSG_NEW_FOLDER),
         IconMenuItem::IconForAction(MICON_NEW_FOLDER), 'N'));
-    fileMenu->AddItem(new IconMenuItem(TR("Szukaj w systemie (BFS)..."), new BMessage(MSG_BFS_QUERY),
+    fileMenu->AddItem(new IconMenuItem(TR(TR("Szukaj w systemie (BFS)...")), new BMessage(MSG_BFS_QUERY),
         IconMenuItem::IconForAction(MICON_SORT), 'F', B_SHIFT_KEY));
-    fileMenu->AddItem(new IconMenuItem(TR("Właściwości..."), new BMessage(MSG_PROPERTIES),
+    fileMenu->AddItem(new IconMenuItem(TR(TR("Właściwości...")), new BMessage(MSG_PROPERTIES),
         IconMenuItem::IconForAction(MICON_PROPERTIES), 'I'));
     fileMenu->AddSeparatorItem();
     fileMenu->AddItem(new IconMenuItem(TR("Zamknij"), new BMessage(B_QUIT_REQUESTED),
@@ -584,25 +598,25 @@ void MainWindow::_RebuildMenuBar()
     editMenu->AddItem(new IconMenuItem(TR("Odwróć zaznaczenie"), new BMessage(MSG_INVERT_SEL),
         IconMenuItem::IconForAction(MICON_SELECT_ALL)));
     editMenu->AddSeparatorItem();
-    editMenu->AddItem(new IconMenuItem(TR("Wytnij"), new BMessage(MSG_CUT),
+    editMenu->AddItem(new IconMenuItem(TR(TR("Wytnij")), new BMessage(MSG_CUT),
         IconMenuItem::IconForAction(MICON_CUT), 'X'));
-    editMenu->AddItem(new IconMenuItem(TR("Kopiuj"), new BMessage(MSG_COPY),
+    editMenu->AddItem(new IconMenuItem(TR(TR("Kopiuj")), new BMessage(MSG_COPY),
         IconMenuItem::IconForAction(MICON_COPY), 'C'));
-    editMenu->AddItem(new IconMenuItem(TR("Wklej"), new BMessage(MSG_PASTE),
+    editMenu->AddItem(new IconMenuItem(TR(TR("Wklej")), new BMessage(MSG_PASTE),
         IconMenuItem::IconForAction(MICON_PASTE), 'V'));
     editMenu->AddSeparatorItem();
-    editMenu->AddItem(new IconMenuItem(TR("Kopiuj do drugiego panelu (F5)"), new BMessage(MSG_COPY_TO_OTHER),
+    editMenu->AddItem(new IconMenuItem(TR(TR("Kopiuj do drugiego panelu (F5)")), new BMessage(MSG_COPY_TO_OTHER),
         IconMenuItem::IconForAction(MICON_TO_OTHER)));
-    editMenu->AddItem(new IconMenuItem(TR("Przenieś do drugiego panelu (F6)"), new BMessage(MSG_MOVE_TO_OTHER),
+    editMenu->AddItem(new IconMenuItem(TR(TR("Przenieś do drugiego panelu (F6)")), new BMessage(MSG_MOVE_TO_OTHER),
         IconMenuItem::IconForAction(MICON_TO_OTHER)));
     editMenu->AddSeparatorItem();
-    editMenu->AddItem(new IconMenuItem(TR("Zmień nazwę..."), new BMessage(MSG_RENAME),
+    editMenu->AddItem(new IconMenuItem(TR(TR("Zmień nazwę...")), new BMessage(MSG_RENAME),
         IconMenuItem::IconForAction(MICON_RENAME), 'E'));
     editMenu->AddItem(new IconMenuItem(TR("Masowa zmiana nazw..."), new BMessage(MSG_BULK_RENAME),
         IconMenuItem::IconForAction(MICON_RENAME)));
     editMenu->AddItem(new IconMenuItem(TR("Konfiguruj własne akcje..."), new BMessage(MSG_CUSTOM_ACTIONS),
         IconMenuItem::IconForAction(MICON_RENAME)));
-    editMenu->AddItem(new IconMenuItem(TR("Przenieś do Kosza"), new BMessage(MSG_TRASH),
+    editMenu->AddItem(new IconMenuItem(TR(TR("Przenieś do Kosza")), new BMessage(MSG_TRASH),
         IconMenuItem::IconForAction(MICON_TRASH)));
     fMenuBar->AddItem(editMenu);
 
@@ -783,7 +797,7 @@ void MainWindow::_RebuildBookmarksMenu()
 void MainWindow::_ShowBookmarksMenu(BPoint screenWhere)
 {
     BPopUpMenu* menu = new BPopUpMenu("bookmarks", false, false);
-    menu->AddItem(new IconMenuItem("Dodaj bieżący katalog do zakładek",
+    menu->AddItem(new IconMenuItem(TR("Dodaj bieżący katalog do zakładek"),
         new BMessage(MSG_ADD_BOOKMARK), IconMenuItem::IconForAction(MICON_NEW_FOLDER)));
 
     if (!fBookmarks.empty()) {
@@ -839,7 +853,7 @@ void MainWindow::_ShowContextMenu(BPoint screenWhere)
             }
         }
         if (openWithMenu->CountItems() == 0) {
-            BMenuItem* emptyItem = new BMenuItem("(brak skojarzonych aplikacji)", nullptr);
+            BMenuItem* emptyItem = new BMenuItem(TR("(brak skojarzonych aplikacji)"), nullptr);
             emptyItem->SetEnabled(false);
             openWithMenu->AddItem(emptyItem);
         }
@@ -849,8 +863,8 @@ void MainWindow::_ShowContextMenu(BPoint screenWhere)
         menu->AddSeparatorItem();
 
         if (fDualPane) {
-            menu->AddItem(new IconMenuItem("Kopiuj do drugiego panelu (F5)", new BMessage(MSG_COPY_TO_OTHER), IconMenuItem::IconForAction(MICON_TO_OTHER)));
-            menu->AddItem(new IconMenuItem("Przenieś do drugiego panelu (F6)", new BMessage(MSG_MOVE_TO_OTHER), IconMenuItem::IconForAction(MICON_TO_OTHER)));
+            menu->AddItem(new IconMenuItem(TR("Kopiuj do drugiego panelu (F5)"), new BMessage(MSG_COPY_TO_OTHER), IconMenuItem::IconForAction(MICON_TO_OTHER)));
+            menu->AddItem(new IconMenuItem(TR("Przenieś do drugiego panelu (F6)"), new BMessage(MSG_MOVE_TO_OTHER), IconMenuItem::IconForAction(MICON_TO_OTHER)));
             if (!inTrash)
                 menu->AddItem(new IconMenuItem(TR("Utwórz dowiązanie w drugim panelu"), new BMessage(MSG_LINK_TO_OTHER), IconMenuItem::IconForAction(MICON_TO_OTHER)));
             menu->AddSeparatorItem();
@@ -862,12 +876,12 @@ void MainWindow::_ShowContextMenu(BPoint screenWhere)
             menu->AddItem(new IconMenuItem(TR("Usuń trwale"), new BMessage(MSG_DELETE_PERM),
                 IconMenuItem::IconForAction(MICON_QUIT)));
         } else {
-            menu->AddItem(new IconMenuItem("Wytnij", new BMessage(MSG_CUT), IconMenuItem::IconForAction(MICON_CUT)));
-            menu->AddItem(new IconMenuItem("Kopiuj", new BMessage(MSG_COPY), IconMenuItem::IconForAction(MICON_COPY)));
+            menu->AddItem(new IconMenuItem(TR("Wytnij"), new BMessage(MSG_CUT), IconMenuItem::IconForAction(MICON_CUT)));
+            menu->AddItem(new IconMenuItem(TR("Kopiuj"), new BMessage(MSG_COPY), IconMenuItem::IconForAction(MICON_COPY)));
             menu->AddItem(new IconMenuItem(TR("Kopiuj ścieżkę"), new BMessage(MSG_COPY_PATH), IconMenuItem::IconForAction(MICON_COPY)));
             menu->AddItem(new IconMenuItem(TR("Utwórz dowiązanie symboliczne"), new BMessage(MSG_MAKE_SYMLINK), IconMenuItem::IconForAction(MICON_NEW_FOLDER)));
-            menu->AddItem(new IconMenuItem("Zmień nazwę...", new BMessage(MSG_RENAME), IconMenuItem::IconForAction(MICON_RENAME)));
-            menu->AddItem(new IconMenuItem("Przenieś do Kosza", new BMessage(MSG_TRASH),
+            menu->AddItem(new IconMenuItem(TR("Zmień nazwę..."), new BMessage(MSG_RENAME), IconMenuItem::IconForAction(MICON_RENAME)));
+            menu->AddItem(new IconMenuItem(TR("Przenieś do Kosza"), new BMessage(MSG_TRASH),
                 IconMenuItem::IconForAction(MICON_TRASH)));
             menu->AddItem(new IconMenuItem(TR("Usuń trwale (pomiń Kosz)"), new BMessage(MSG_DELETE_PERM),
                 IconMenuItem::IconForAction(MICON_QUIT)));
@@ -901,7 +915,7 @@ void MainWindow::_ShowContextMenu(BPoint screenWhere)
     if (!inTrash) {
         // Podmenu TR("Nowy") (jak w systemowym Trackerze: Nowy folder + szablony z Tracker New Templates!)
         BMenu* newMenu = new BMenu(TR("Nowy"));
-        newMenu->AddItem(new IconMenuItem("Nowy folder...", new BMessage(MSG_NEW_FOLDER),
+        newMenu->AddItem(new IconMenuItem(TR("Nowy folder..."), new BMessage(MSG_NEW_FOLDER),
             IconMenuItem::IconForMime("application/x-vnd.Be-directory")));
 
         BPath tplPath;
@@ -929,7 +943,7 @@ void MainWindow::_ShowContextMenu(BPoint screenWhere)
         menu->AddItem(new IconMenuItem(newMenu,
             IconMenuItem::IconForMime("application/x-vnd.Be-directory")));
 
-        BMenuItem* pasteItem = new IconMenuItem("Wklej", new BMessage(MSG_PASTE), IconMenuItem::IconForAction(MICON_PASTE));
+        BMenuItem* pasteItem = new IconMenuItem(TR("Wklej"), new BMessage(MSG_PASTE), IconMenuItem::IconForAction(MICON_PASTE));
         pasteItem->SetEnabled(!fClipboardRefs.empty());
         menu->AddItem(pasteItem);
         menu->AddSeparatorItem();
@@ -953,7 +967,7 @@ void MainWindow::_ShowContextMenu(BPoint screenWhere)
     }
 
     menu->AddSeparatorItem();
-    menu->AddItem(new IconMenuItem("Właściwości...", new BMessage(MSG_PROPERTIES),
+    menu->AddItem(new IconMenuItem(TR("Właściwości..."), new BMessage(MSG_PROPERTIES),
         IconMenuItem::IconForRef(refs.empty() ? curDir : refs[0])));
 
     menu->SetTargetForItems(this);
@@ -1006,6 +1020,7 @@ void MainWindow::DispatchMessage(BMessage* message, BHandler* target)
                 nextSz = std::max((int32)24, std::min((int32)128, nextSz));
                 if (nextSz != fGridIconSize) {
                     fGridIconSize = nextSz;
+                    if (fGridZoomSlider != nullptr) fGridZoomSlider->SetValue(fGridIconSize);
                     fLeftPane->SetGridIconSize(fGridIconSize);
                     fRightPane->SetGridIconSize(fGridIconSize);
                     _SaveSettings();
@@ -1273,7 +1288,7 @@ void MainWindow::MessageReceived(BMessage* message)
 
             if (selLeft.empty() && selRight.empty()) {
                 (new BAlert(TR("Porównaj katalogi"),
-                    "Oba katalogi zawierają identyczne elementy.", "OK",
+                    TR("Oba katalogi zawierają identyczne elementy."), "OK",
                     nullptr, nullptr, B_WIDTH_AS_USUAL, B_INFO_ALERT))->Go();
             }
             break;
@@ -1318,7 +1333,7 @@ void MainWindow::MessageReceived(BMessage* message)
                     }
 
                     BString busyTxt;
-                    busyTxt.SetToFormat("Odmontowywanie „%s” — trwa zapisywanie bufora danych na dysk, proszę czekać...", volName);
+                    busyTxt.SetToFormat(TR("Odmontowywanie „%s” — trwa zapisywanie bufora danych na dysk, proszę czekać..."), volName);
                     _SetBusy(true, busyTxt.String());
 
                     struct UnmountJob { BMessenger win; BString path; BString name; };
@@ -1354,8 +1369,8 @@ void MainWindow::MessageReceived(BMessage* message)
             _PopulatePlaces();
             if (err != B_OK) {
                 BString errTxt;
-                errTxt.SetToFormat("Nie udało się odmontować wolumenu „%s”.\nUpewnij się, że żaden program nie używa otwartych plików na tym dysku.", name);
-                (new BAlert("Błąd odmontowywania", errTxt.String(), "OK", nullptr, nullptr, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();
+                errTxt.SetToFormat(TR("Nie udało się odmontować wolumenu „%s”.\nUpewnij się, że żaden program nie używa otwartych plików na tym dysku."), name);
+                (new BAlert(TR("Błąd odmontowywania"), errTxt.String(), "OK", nullptr, nullptr, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();
             }
             break;
         }
@@ -1399,8 +1414,8 @@ void MainWindow::MessageReceived(BMessage* message)
             }
             break;
         }
-        case MSG_VIEW_LIST: fActivePane->SetIconView(false); break;
-        case MSG_VIEW_ICONS: fActivePane->SetIconView(true); break;
+        case MSG_VIEW_LIST: fActivePane->SetIconView(false); _UpdateStatusBar(); break;
+        case MSG_VIEW_ICONS: fActivePane->SetIconView(true); _UpdateStatusBar(); break;
         case MSG_START_LIST:
             fStartWithIcons = false; fStartListItem->SetMarked(true); fStartIconsItem->SetMarked(false);
             fLeftPane->SetIconView(false); fRightPane->SetIconView(false); _SaveSettings(); break;
@@ -1499,7 +1514,7 @@ void MainWindow::MessageReceived(BMessage* message)
             }
             break;
         }
-        case MSG_NEW_FOLDER: _PromptName("Nowy folder", "Nowy folder", MSG_NEW_FOLDER_DO); break;
+        case MSG_NEW_FOLDER: _PromptName(TR("Nowy folder"), TR("Nowy folder"), MSG_NEW_FOLDER_DO); break;
         case MSG_NEW_FOLDER_DO: {
             const char* name;
             if (message->FindString("name", &name) == B_OK && strlen(name) > 0) {
@@ -1558,7 +1573,7 @@ void MainWindow::MessageReceived(BMessage* message)
                 brWin->CenterIn(Frame());
                 brWin->Show();
             } else if (refs.size() == 1) {
-                _PromptName("Zmień nazwę", refs[0].name, MSG_RENAME_DO);
+                _PromptName(TR("Zmień nazwę"), refs[0].name, MSG_RENAME_DO);
             }
             break;
         }
@@ -1616,11 +1631,11 @@ void MainWindow::MessageReceived(BMessage* message)
                     BPath srcPath(&r);
                     if (srcPath.InitCheck() != B_OK) continue;
                     BString baseName;
-                    baseName.SetToFormat("%s (dowiązanie)", r.name);
+                    baseName.SetToFormat(TR("%s (dowiązanie)"), r.name);
                     BPath dstPath(dirPath.Path(), baseName.String());
                     int n = 2;
                     while (BEntry(dstPath.Path()).Exists()) {
-                        baseName.SetToFormat("%s (dowiązanie %d)", r.name, n++);
+                        baseName.SetToFormat(TR("%s (dowiązanie %d)"), r.name, n++);
                         dstPath.SetTo(dirPath.Path(), baseName.String());
                     }
                     symlink(srcPath.Path(), dstPath.Path());
@@ -1779,9 +1794,9 @@ void MainWindow::MessageReceived(BMessage* message)
             message->FindString("name", &name);
             if (rc == -2) {
                 BString errTxt;
-                errTxt.SetToFormat("Podane hasło dla archiwum „%s” jest niepoprawne!", name);
-                BAlert* alert = new BAlert("Niepoprawne hasło", errTxt.String(),
-                    "Anuluj", hasRef ? "Wpisz ponownie" : nullptr, nullptr, B_WIDTH_AS_USUAL, B_STOP_ALERT);
+                errTxt.SetToFormat(TR("Podane hasło dla archiwum „%s” jest niepoprawne!"), name);
+                BAlert* alert = new BAlert(TR("Niepoprawne hasło"), errTxt.String(),
+                    TR("Anuluj"), hasRef ? "Wpisz ponownie" : nullptr, nullptr, B_WIDTH_AS_USUAL, B_STOP_ALERT);
                 if (alert->Go() == 1 && hasRef) {
                     ExtractArchiveWindow* ew = new ExtractArchiveWindow(archRef, fActivePane->CurrentDir(), BMessenger(this));
                     ew->CenterIn(Frame());
@@ -1789,8 +1804,8 @@ void MainWindow::MessageReceived(BMessage* message)
                 }
             } else if (rc != 0) {
                 BString errTxt;
-                errTxt.SetToFormat("Operacja na archiwum „%s” zakończyła się błędem.", name);
-                (new BAlert("Błąd archiwum", errTxt.String(), "OK", nullptr, nullptr, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();
+                errTxt.SetToFormat(TR("Operacja na archiwum „%s” zakończyła się błędem."), name);
+                (new BAlert(TR("Błąd archiwum"), errTxt.String(), "OK", nullptr, nullptr, B_WIDTH_AS_USUAL, B_WARNING_ALERT))->Go();
             }
             break;
         }
@@ -1808,10 +1823,25 @@ void MainWindow::MessageReceived(BMessage* message)
             }
             break;
         }
+        case 'grsl': {
+            if (fGridZoomSlider != nullptr) {
+                int32 raw = fGridZoomSlider->Value();
+                int32 snapped = ((raw + 4) / 8) * 8;
+                snapped = std::max((int32)24, std::min((int32)128, snapped));
+                if (snapped != fGridIconSize) {
+                    fGridIconSize = snapped;
+                    fLeftPane->SetGridIconSize(fGridIconSize);
+                    fRightPane->SetGridIconSize(fGridIconSize);
+                    _SaveSettings();
+                }
+            }
+            break;
+        }
         case 'grsz': {
             int32 sz = 48;
             if (message->FindInt32("size", &sz) == B_OK && sz != fGridIconSize) {
                 fGridIconSize = sz;
+                if (fGridZoomSlider != nullptr) fGridZoomSlider->SetValue(fGridIconSize);
                 fLeftPane->SetGridIconSize(fGridIconSize);
                 fRightPane->SetGridIconSize(fGridIconSize);
                 _SaveSettings();
@@ -1829,8 +1859,8 @@ void MainWindow::MessageReceived(BMessage* message)
         }
         case 'empt': {
             BAlert* alert = new BAlert(TR("Opróżnij Kosz"),
-                "Czy na pewno chcesz trwale usunąć całą zawartość Kosza?",
-                "Anuluj", TR("Opróżnij Kosz"), nullptr, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+                TR("Czy na pewno chcesz trwale usunąć całą zawartość Kosza?"),
+                TR("Anuluj"), TR("Opróżnij Kosz"), nullptr, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
             alert->SetShortcut(0, B_ESCAPE);
             if (alert->Go() == 1) {
                 BPath trashPath;
@@ -1866,12 +1896,12 @@ void MainWindow::MessageReceived(BMessage* message)
                 }
                 BString text;
                 if (refs.size() == 1)
-                    text.SetToFormat("Co zrobić z elementem „%s”?", refs[0].name);
+                    text.SetToFormat(TR("Co zrobić z elementem „%s”?"), refs[0].name);
                 else
-                    text.SetToFormat("Co zrobić z zaznaczonymi elementami (%zu)?", refs.size());
+                    text.SetToFormat(TR("Co zrobić z zaznaczonymi elementami (%zu)?"), refs.size());
 
                 BAlert* alert = new BAlert("Usuwanie", text.String(),
-                    "Anuluj", TR("Usuń trwale"), "Przenieś do Kosza",
+                    TR("Anuluj"), TR("Usuń trwale"), TR("Przenieś do Kosza"),
                     B_WIDTH_AS_USUAL, B_IDEA_ALERT);
                 alert->SetShortcut(0, B_ESCAPE);
                 int32 choice = alert->Go();
@@ -1887,8 +1917,8 @@ void MainWindow::MessageReceived(BMessage* message)
         case MSG_DELETE_PERM: {
             auto refs = fActivePane->SelectedRefs();
             if (!refs.empty()) {
-                BAlert* alert = new BAlert(TR("Usuń trwale"), "Czy na pewno chcesz trwale usunąć zaznaczone elementy?",
-                    "Anuluj", TR("Usuń trwale"), nullptr, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
+                BAlert* alert = new BAlert(TR("Usuń trwale"), TR("Czy na pewno chcesz trwale usunąć zaznaczone elementy?"),
+                    TR("Anuluj"), TR("Usuń trwale"), nullptr, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
                 if (alert->Go() == 1)
                     for (const auto& r : refs) FileOps::RemoveRecursive(r);
             }

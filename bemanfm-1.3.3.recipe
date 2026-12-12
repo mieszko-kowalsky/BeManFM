@@ -7,7 +7,7 @@ COPYRIGHT="2026 BeManFM Project"
 LICENSE="MIT"
 REVISION="1"
 SOURCE_URI="https://github.com/mieszko-kowalsky/BeManFM/archive/refs/tags/v$portVersion.tar.gz"
-CHECKSUM_SHA256="PUT_SHA256_AFTER_TESTING"
+CHECKSUM_SHA256="05f62eb1fec9226b54ea895030756e62d318e2cc320965a8d9d8f2f11e45d8c1"
 SOURCE_DIR="BeManFM-$portVersion"
 
 ARCHITECTURES="all !x86_gcc2"
