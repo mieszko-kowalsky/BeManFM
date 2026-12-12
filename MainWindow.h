@@ -84,6 +84,7 @@ enum {
 };
 
 class BSlider;
+class BSplitView;
 
 class MainWindow : public BWindow {
 public:
@@ -125,6 +126,7 @@ private:
     LeftSidebarSwitcher* fSidebarTabs;
     DirTreeView*    fDirTree;
     FilePane*       fLeftPane;
+    BSplitView*     fPanesSplit;
     FilePane*       fRightPane;
     FilePane*       fActivePane;
 

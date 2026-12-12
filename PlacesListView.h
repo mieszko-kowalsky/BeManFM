@@ -167,7 +167,7 @@ public:
                 szStr.SetToFormat("%.0f MB", sz / (1024.0 * 1024.0));
 
             BString label;
-            label.SetToFormat("%s (%s) [zamontuj]", name.String(), szStr.String());
+            label.SetToFormat(TR("%s (%s) [zamontuj]"), name.String(), szStr.String());
             fList->AddItem(new PlaceItem(label.String(), partition->ID()));
         }
         return false;

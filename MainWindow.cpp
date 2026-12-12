@@ -112,7 +112,13 @@ MainWindow::MainWindow()
     if (!restoredRight) fRightPane->AddTab(startDir, true);
     _SetActivePane((fDualPane && activePaneIdx == 1) ? fRightPane : fLeftPane);
 
-    if (!fDualPane) fRightPane->Hide();
+    if (!fDualPane) {
+        fRightPane->Hide();
+        if (fPanesSplit != nullptr) {
+            fPanesSplit->SetItemCollapsed(1, true);
+            fPanesSplit->SetSplitterSize(0);
+        }
+    }
     if (!fShowToolBar && fToolBar != nullptr) fToolBar->Hide();
     fDirTree->InitRoot("/", "/");
     if (fSidebarCards != nullptr && fSidebarTabs != nullptr) {
@@ -245,15 +251,15 @@ void MainWindow::_BuildUI()
 
     leftSplit->SetExplicitMinSize(BSize(190, 200));
 
-    BSplitView* panesSplit = new BSplitView(B_HORIZONTAL);
-    panesSplit->AddChild(fLeftPane, 0.5f);
-    panesSplit->AddChild(fRightPane, 0.5f);
-    panesSplit->SetCollapsible(0, false);
-    panesSplit->SetCollapsible(1, false);
+    fPanesSplit = new BSplitView(B_HORIZONTAL);
+    fPanesSplit->AddChild(fLeftPane, 0.5f);
+    fPanesSplit->AddChild(fRightPane, 0.5f);
+    fPanesSplit->SetCollapsible(0, false);
+    fPanesSplit->SetCollapsible(1, false);
 
     BSplitView* mainSplit = new BSplitView(B_HORIZONTAL);
     mainSplit->AddChild(leftSplit, 0.21f);
-    mainSplit->AddChild(panesSplit, 0.79f);
+    mainSplit->AddChild(fPanesSplit, 0.79f);
     mainSplit->SetCollapsible(0, false);
     mainSplit->SetCollapsible(1, false);
 
@@ -1219,8 +1225,21 @@ void MainWindow::MessageReceived(BMessage* message)
             if (fCompareDirsItem != nullptr) fCompareDirsItem->SetEnabled(fDualPane);
             if (fSyncDirsItem != nullptr) fSyncDirsItem->SetEnabled(fDualPane);
             if (fSyncToolBtn != nullptr) fSyncToolBtn->SetEnabled(fDualPane);
-            if (fDualPane) { fRightPane->Show(); _SetActivePane(fActivePane); }
-            else { fRightPane->Hide(); _SetActivePane(fLeftPane); }
+            if (fDualPane) {
+                if (fPanesSplit != nullptr) {
+                    fPanesSplit->SetSplitterSize(5);
+                    fPanesSplit->SetItemCollapsed(1, false);
+                }
+                fRightPane->Show();
+                _SetActivePane(fActivePane);
+            } else {
+                fRightPane->Hide();
+                if (fPanesSplit != nullptr) {
+                    fPanesSplit->SetItemCollapsed(1, true);
+                    fPanesSplit->SetSplitterSize(0);
+                }
+                _SetActivePane(fLeftPane);
+            }
             _SaveSettings();
             break;
         }

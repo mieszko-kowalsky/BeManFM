@@ -920,7 +920,7 @@ BString FilePane::StatusText() const
 
         BString selStr = _FormatBytes(selBytes);
         BString extra;
-        extra.SetToFormat("   |   Zaznaczono: %zu (%s%s)", sel.size(), partial ? ">" : "", selStr.String());
+        extra.SetToFormat(TR("   |   Zaznaczono: %zu (%s%s)"), sel.size(), partial ? ">" : "", selStr.String());
         text << extra;
 
         if (partial) {
@@ -1273,7 +1273,7 @@ void FilePane::MessageReceived(BMessage* message)
             if (message->FindInt32("gen", &gen) == B_OK && gen == fSelCalcGen
                 && message->FindInt64("bytes", &bytes) == B_OK && message->FindInt32("count", &cnt) == B_OK) {
                 BString szStr = _FormatBytes(bytes);
-                fAsyncSelText.SetToFormat("   |   Zaznaczono: %" B_PRId32 " (%s)", cnt, szStr.String());
+                fAsyncSelText.SetToFormat(TR("   |   Zaznaczono: %" B_PRId32 " (%s)"), cnt, szStr.String());
                 if (fActive) {
                     BMessage msg(MSG_PANE_ACTIVATED);
                     msg.AddPointer("pane", this);
