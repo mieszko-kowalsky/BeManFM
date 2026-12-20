@@ -3,7 +3,7 @@ DESCRIPTION="BeManFM is a lightweight, native dual-pane file manager for Haiku \
 featuring tabs, directory tree, volume mounting, bulk rename with regex, \
 quick file preview, BFS queries, archive creation/extraction, and multi-language UI."
 HOMEPAGE="https://github.com/mieszko-kowalsky/BeManFM"
-COPYRIGHT="2026 BeManFM Project"
+COPYRIGHT="2026 Mieszko Kowalsky <mieszko.kowalsky@gmail.com>"
 LICENSE="MIT"
 REVISION="1"
 SOURCE_URI="https://github.com/mieszko-kowalsky/BeManFM/archive/refs/tags/v$portVersion.tar.gz"

@@ -17,7 +17,7 @@ void App::AboutRequested()
     BAboutWindow* about = new BAboutWindow("BeManFM", "application/x-vnd.BeManFM");
     about->SetVersion("1.3.4");
     about->AddDescription(TR("Natywny, lekki menedżer plików dla systemu Haiku (inspirowany PCManFM), oferujący tryb dwupanelowy (F3), karty, drzewo katalogów, szybkie filtrowanie oraz pełną obsługę typów MIME i atrybutów BFS."));
-    about->AddCopyright(2026, "BeManFM Project");
+    about->AddCopyright(2026, "Mieszko Kowalsky <mieszko.kowalsky@gmail.com>");
     const char* extra[] = {
         TR("Skróty klawiszowe:"),
         TR("  F3 — Tryb dwupanelowy   |   F5 / F6 — Kopiuj / Przenieś między panelami"),
