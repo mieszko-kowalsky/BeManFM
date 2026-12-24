@@ -15,6 +15,7 @@
 #include <Entry.h>
 #include <File.h>
 #include <FilePanel.h>
+#include <FindDirectory.h>
 #include <LayoutBuilder.h>
 #include <MenuField.h>
 #include <MimeType.h>
@@ -483,6 +484,12 @@ public:
         } else if (msg->what == 'cpmd' || msg->what == 'cpsh') {
             const char* t = (msg->what == 'cpmd') ? fMd5Control->Text() : fSha256Control->Text();
             if (be_clipboard->Lock()) { be_clipboard->Clear(); be_clipboard->Data()->AddData("text/plain", B_MIME_TYPE, t, strlen(t)); be_clipboard->Commit(); be_clipboard->Unlock(); }
+        } else if (msg->what == 'slap') {
+            const char* sig = nullptr;
+            if (msg->FindString("sig", &sig) == B_OK)
+                fSelectedSig = sig;
+            else
+                fSelectedSig = "";
         } else if (msg->what == 'dtct') {
             BPath p(&fRef);
             update_mime_info(p.Path(), false, true, true);
@@ -504,11 +511,15 @@ public:
         } else if (msg->what == B_REFS_RECEIVED) {
             entry_ref appRef;
             if (msg->FindRef("refs", &appRef) == B_OK) {
-                BFile appFile(&appRef, B_READ_ONLY);
+                BEntry resolved(&appRef, true);
+                entry_ref realRef = appRef;
+                if (resolved.InitCheck() == B_OK)
+                    resolved.GetRef(&realRef);
+                BFile appFile(&realRef, B_READ_ONLY);
                 BAppFileInfo appInfo(&appFile);
                 char sig[B_MIME_TYPE_LENGTH];
-                if (appInfo.GetSignature(sig) == B_OK) {
-                    _AddOrSelectApp(sig, appRef.name, &appRef);
+                if (appInfo.GetSignature(sig) == B_OK && strlen(sig) > 0) {
+                    _AddOrSelectApp(sig, realRef.name, &realRef);
                 }
             }
         } else if (msg->what == 'save') {
@@ -516,26 +527,54 @@ public:
             if (entry.InitCheck() == B_OK) {
                 BNode node(&entry);
                 BNodeInfo info(&node);
-                const char* mimeText = fMimeControl->Text();
-                if (strlen(mimeText) > 0)
-                    info.SetType(mimeText);
+                BString mimeStr(fMimeControl->Text());
+                mimeStr.Trim();
+                if (mimeStr.Length() > 0)
+                    info.SetType(mimeStr.String());
 
-                BMenuItem* marked = fAppMenu->FindMarked();
-                const char* chosenSig = nullptr;
-                if (marked != nullptr && marked->Message() != nullptr)
-                    marked->Message()->FindString("sig", &chosenSig);
+                const char* chosenSig = fSelectedSig.String();
+                if (strlen(chosenSig) == 0) {
+                    BMenuItem* marked = fAppMenu->FindMarked();
+                    if (marked != nullptr && marked->Message() != nullptr)
+                        marked->Message()->FindString("sig", &chosenSig);
+                }
 
                 if (chosenSig != nullptr && strlen(chosenSig) > 0) {
-                    if (fApplyGlobalMime->Value() && strlen(mimeText) > 0) {
-                        BMimeType mime(mimeText);
-                        if (!mime.IsInstalled()) mime.Install();
-                        mime.SetPreferredApp(chosenSig);
-                        info.SetPreferredApp(nullptr);
+                    if (fApplyGlobalMime->Value() == B_CONTROL_ON && mimeStr.Length() > 0) {
+                        auto applyMimePref = [](const char* mType, const char* appSig) {
+                            BMimeType mt(mType);
+                            if (mt.InitCheck() == B_OK) {
+                                if (!mt.IsInstalled()) mt.Install();
+                                mt.SetPreferredApp(appSig);
+                            }
+                            BPath mp;
+                            if (find_directory(B_USER_SETTINGS_DIRECTORY, &mp) == B_OK) {
+                                mp.Append("beos_mime");
+                                BString rel(mType);
+                                int32 slash = rel.FindFirst('/');
+                                if (slash > 0) {
+                                    BString dirPart;
+                                    rel.CopyInto(dirPart, 0, slash);
+                                    mp.Append(dirPart.String());
+                                    create_directory(mp.Path(), 0755);
+                                    mp.Append(rel.String() + slash + 1);
+                                } else {
+                                    mp.Append(rel.String());
+                                }
+                                BFile mf(mp.Path(), B_READ_WRITE | B_CREATE_FILE);
+                                if (mf.InitCheck() == B_OK)
+                                    mf.WriteAttr("META:PREF_APP", B_MIME_STRING_TYPE, 0, appSig, strlen(appSig) + 1);
+                            }
+                        };
+                        applyMimePref(mimeStr.String(), chosenSig);
+                        if (mimeStr.ICompare("text/plain") == 0)
+                            applyMimePref("text", chosenSig);
+                        node.RemoveAttr("BEOS:PREF_APP");
                     } else {
                         info.SetPreferredApp(chosenSig);
                     }
                 } else {
-                    info.SetPreferredApp(nullptr);
+                    node.RemoveAttr("BEOS:PREF_APP");
                 }
 
                 mode_t newPerms = 0;
@@ -563,21 +602,23 @@ public:
 private:
     void _AddOrSelectApp(const char* sig, const char* label, const entry_ref* appRef)
     {
+        fSelectedSig = sig;
         for (int32 i = 0; i < fAppMenu->CountItems(); i++) {
             BMenuItem* it = fAppMenu->ItemAt(i);
+            if (it == nullptr) continue;
             const char* existingSig = nullptr;
-            if (it != nullptr && it->Message() != nullptr && it->Message()->FindString("sig", &existingSig) == B_OK) {
-                if (strcmp(existingSig, sig) == 0) {
-                    it->SetMarked(true);
-                    return;
-                }
-            }
+            bool match = (it->Message() != nullptr
+                && it->Message()->FindString("sig", &existingSig) == B_OK
+                && strcmp(existingSig, sig) == 0);
+            it->SetMarked(match);
+            if (match) return;
         }
         BMessage* m = new BMessage('slap');
         m->AddString("sig", sig);
         BBitmap* icon = (appRef != nullptr) ? IconMenuItem::IconForRef(*appRef) : nullptr;
         BMenuItem* newItem = new IconMenuItem(label, m, icon);
         fAppMenu->AddItem(newItem);
+        newItem->SetTarget(this);
         newItem->SetMarked(true);
         _FitMenuFieldWidth();
     }
@@ -596,9 +637,22 @@ private:
         char prefSig[B_MIME_TYPE_LENGTH] = "";
         BNode node(&fRef);
         BNodeInfo info(&node);
-        if (info.GetPreferredApp(prefSig) != B_OK) {
-            BMimeType mime(mimeStr);
-            mime.GetPreferredApp(prefSig);
+        if (info.GetPreferredApp(prefSig) != B_OK || strlen(prefSig) == 0) {
+            if (!MimeHelper::ReadUserMimePref(mimeStr, prefSig, sizeof(prefSig))) {
+                BMimeType mime(mimeStr);
+                if (mime.GetPreferredApp(prefSig) != B_OK || strlen(prefSig) == 0) {
+                    BString m(mimeStr);
+                    int32 slash = m.FindFirst('/');
+                    if (slash > 0) {
+                        BString superStr;
+                        m.CopyInto(superStr, 0, slash);
+                        if (!MimeHelper::ReadUserMimePref(superStr.String(), prefSig, sizeof(prefSig))) {
+                            BMimeType super(superStr.String());
+                            super.GetPreferredApp(prefSig);
+                        }
+                    }
+                }
+            }
         }
 
         BMimeType mime(mimeStr);
@@ -624,6 +678,9 @@ private:
             if (be_roster->FindApp(prefSig, &prefRef) == B_OK)
                 _AddOrSelectApp(prefSig, prefRef.name, &prefRef);
         }
+        fSelectedSig = prefSig;
+        fAppMenu->SetRadioMode(true);
+        fAppMenu->SetTargetForItems(this);
         _FitMenuFieldWidth();
     }
 
@@ -649,6 +706,7 @@ private:
     BTextControl* fNameControl;
     BTextControl* fMimeControl;
     BPopUpMenu* fAppMenu;
+    BString fSelectedSig;
     BMenuField* fAppMenuField;
     BCheckBox* fApplyGlobalMime;
     BFilePanel* fAppPanel;
