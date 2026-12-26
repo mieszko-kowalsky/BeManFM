@@ -5,6 +5,7 @@
 #include "QuickPreviewWindow.h"
 #include "QuerySearchWindow.h"
 #include "FileProgressWindow.h"
+#include "DeleteProgressWindow.h"
 #include "MimeHelper.h"
 #include "ArchiveHelper.h"
 #include "CreateArchiveWindow.h"
@@ -1872,6 +1873,7 @@ void MainWindow::MessageReceived(BMessage* message)
             break;
         }
         case 'rfrp': {
+            _RefreshTrashIcons();
             if (fLeftPane != nullptr) fLeftPane->Reload();
             if (fRightPane != nullptr && fDualPane) fRightPane->Reload();
             break;
@@ -1882,6 +1884,7 @@ void MainWindow::MessageReceived(BMessage* message)
                 TR("Anuluj"), TR("Opróżnij Kosz"), nullptr, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
             alert->SetShortcut(0, B_ESCAPE);
             if (alert->Go() == 1) {
+                std::vector<entry_ref> trashRefs;
                 BPath trashPath;
                 if (find_directory(B_TRASH_DIRECTORY, &trashPath) == B_OK) {
                     BDirectory trashDir(trashPath.Path());
@@ -1889,19 +1892,26 @@ void MainWindow::MessageReceived(BMessage* message)
                     while (trashDir.GetNextEntry(&entry) == B_OK) {
                         entry_ref ref;
                         if (entry.GetRef(&ref) == B_OK)
-                            FileOps::RemoveRecursive(ref);
+                            trashRefs.push_back(ref);
                     }
                 }
-                _RefreshTrashIcons();
-                if (FileOps::IsInTrash(fLeftPane->CurrentDir())) fLeftPane->Reload();
-                if (fDualPane && FileOps::IsInTrash(fRightPane->CurrentDir())) fRightPane->Reload();
+                if (!trashRefs.empty()) {
+                    DeleteProgressWindow* dw = new DeleteProgressWindow(trashRefs, false, BMessenger(this));
+                    dw->CenterIn(Frame());
+                    dw->Show();
+                }
             }
             break;
         }
-        case MSG_TRASH:
-            for (const auto& r : fActivePane->SelectedRefs()) { FileOps::MoveToTrash(r); }
-            fActivePane->Reload();
+        case MSG_TRASH: {
+            auto refs = fActivePane->SelectedRefs();
+            if (!refs.empty()) {
+                DeleteProgressWindow* dw = new DeleteProgressWindow(refs, true, BMessenger(this));
+                dw->CenterIn(Frame());
+                dw->Show();
+            }
             break;
+        }
         case MSG_RESTORE:
             for (const auto& r : fActivePane->SelectedRefs()) { FileOps::RestoreFromTrash(r); }
             fActivePane->Reload();
@@ -1924,11 +1934,10 @@ void MainWindow::MessageReceived(BMessage* message)
                     B_WIDTH_AS_USUAL, B_IDEA_ALERT);
                 alert->SetShortcut(0, B_ESCAPE);
                 int32 choice = alert->Go();
-                if (choice == 1) {
-                    for (const auto& r : refs) FileOps::RemoveRecursive(r);
-                } else if (choice == 2) {
-                    for (const auto& r : refs) { FileOps::MoveToTrash(r); }
-                    fActivePane->Reload();
+                if (choice == 1 || choice == 2) {
+                    DeleteProgressWindow* dw = new DeleteProgressWindow(refs, choice == 2, BMessenger(this));
+                    dw->CenterIn(Frame());
+                    dw->Show();
                 }
             }
             break;
@@ -1938,8 +1947,11 @@ void MainWindow::MessageReceived(BMessage* message)
             if (!refs.empty()) {
                 BAlert* alert = new BAlert(TR("Usuń trwale"), TR("Czy na pewno chcesz trwale usunąć zaznaczone elementy?"),
                     TR("Anuluj"), TR("Usuń trwale"), nullptr, B_WIDTH_AS_USUAL, B_WARNING_ALERT);
-                if (alert->Go() == 1)
-                    for (const auto& r : refs) FileOps::RemoveRecursive(r);
+                if (alert->Go() == 1) {
+                    DeleteProgressWindow* dw = new DeleteProgressWindow(refs, false, BMessenger(this));
+                    dw->CenterIn(Frame());
+                    dw->Show();
+                }
             }
             break;
         }

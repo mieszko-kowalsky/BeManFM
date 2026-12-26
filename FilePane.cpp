@@ -185,7 +185,7 @@ FilePane::FilePane(const char* name, BMessenger targetWindow)
     fFileList = new DraggableListView("files");
     fFileList->SetExplicitMinSize(BSize(100, 100));
     fFileList->SetSelectionMode(B_MULTIPLE_SELECTION_LIST);
-    fFileList->SetSortingEnabled(true);
+    fFileList->SetSortingEnabled(false);
     fFileList->SetInvocationMessage(new BMessage(MSG_PANE_INVOKED));
     fFileList->SetSelectionMessage(new BMessage(MSG_PANE_SEL_CHANGE));
     BColumn* iconCol = new BBitmapColumn("Ikona", 24, 24, 24, B_ALIGN_CENTER);
@@ -256,9 +256,6 @@ FilePane::~FilePane() { delete fReloadTimer; stop_watching(this); }
 void FilePane::AttachedToWindow()
 {
     BGroupView::AttachedToWindow();
-    BColumn* nameCol = fFileList->ColumnAt(1);
-    if (nameCol != nullptr)
-        fFileList->SetSortColumn(nameCol, false, true);
     fBackButton->SetTarget(this);
     fForwardButton->SetTarget(this);
     fUpButton->SetTarget(this);
